@@ -44,10 +44,14 @@ function runOf(player) {
   return runs.get(player.getUsername?.()) ?? null;
 }
 
-/** The player's run, while they are in its maze. */
+/**
+ * The player's run, while they are in its maze or still fading into it. The entry fade leaves
+ * them in the lobby for two ticks with their own items (Echo escrows them), so a death in that
+ * window still belongs to the run: it must not drop those items into a grave or Death's Office.
+ */
 function runInside(player) {
   const run = runOf(player);
-  return run && player.getArea?.() === run.map ? run : null;
+  return run && (run.entering || player.getArea?.() === run.map) ? run : null;
 }
 
 // Nodes beside a lit neighbour show lit (the unclickable version two ids on).
@@ -114,6 +118,8 @@ class GauntletRun {
     this.bossCycle = 0;
     this.timer = null;
     this.room = null;
+    // True from start() until the entry fade hands the starting kit over (issue #221).
+    this.entering = false;
     // Kills by tier, for the drop rules (GauntletMonsters); component ownership is checked live.
     this.kills = { weak: 0, strong: 0, demi: 0 };
     // Reward points for a run that doesn't kill the Hunllef (GauntletRewards).
@@ -131,7 +137,9 @@ class GauntletRun {
     // Saved as they step in (in the lobby, empty-handed), so nothing is lost if the server stops.
     savePlayer(player);
     player.setAttribute(ATTR_RUN, this.mode);
+    this.entering = true;
     Shared.fadeMove(player, () => {
+      this.entering = false;
       if (this.stage === "ended") return;
       Shared.clearItems(player);
       this.giveStartingItems();
@@ -287,6 +295,7 @@ class GauntletRun {
   end(reason, { fade = reason === "exit" || reason === "escape" || reason === "completed", fromArea = false } = {}) {
     if (this.stage === "ended") return;
     if (this.echo) return require("./Echo.Gauntlet").endRun(this, reason, { fromArea });
+    this.entering = false;
     this.stage = "ended";
     this.timer?.stop?.();
     this.hunllef?.stop();
