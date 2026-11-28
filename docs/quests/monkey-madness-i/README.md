@@ -57,6 +57,11 @@ Newest first. Nothing is filed as an issue yet; the fixes are in this branch's P
 - **fixed** The temple trapdoor (4879 at 2807,2785): the shared Doors plugin took its Open and
   swapped in the open trapdoor (4880) a tile east, where Climb-down was out of reach. The quest now
   claims the Open through `door:toggle` and drops the player into the temple dungeon.
+- **fixed** On a Quests-off world the quest module is not loaded, so the shared Doors and Ladders
+  plugins handle the same trapdoor: Doors opens 4879 in place (`IN_PLACE_DOOR_IDS`),
+  `climb-links.json` maps the open 4880 down to 2808,9200 and the rope 4881 back to 2807,2784.
+  `temple-of-marimbo-trapdoor.test.cjs` covers that path; `temple-of-marimbo-trapdoor-quests-on.test.cjs`
+  covers the quest path.
 - **fixed** The denture building's south doorway (4710 at 2764,2764) did nothing. Its open leaf
   (4711) has no name, so Doors can't pair it. The quest now passes the player through, both ways.
 - **fixed** mm_zooknock (varbit 127) never reached 5. The plugin matched only half of Zooknock's
