@@ -241,3 +241,67 @@ test("Quests off: a Zooknock bank placeholder does not count as owning the greeg
   await a.playToEnd();
   assert.equal(a.count(I.ZOMBIE_MONKEY_GREEGREE), 1, "the placeholder does not block the replacement");
 });
+
+test("Quests off: Seaman Lorris sails to Musa Point with 30 coins through the real transcript", async () => {
+  const { ItemIdentifiers: I } = core;
+  const a = actor(core.NpcIdentifiers.SEAMAN_LORRIS, [[I.COINS, 30]], [3029, 3217, 0]);
+  a.talkTo();
+  await a.choose("Yes please.");
+  await a.playToEnd();
+  a.tick(12);
+  assert.ok(!a.lines.some((line) => /enough money/i.test(line)), "the answered fare condition does not take the shortfall branch");
+  assert.deepEqual([a.p.getLocation().getX(), a.p.getLocation().getY(), a.p.getLocation().getZ()],
+    [2956, 3146, 0], "the transcript's sail action lands at Musa Point");
+  assert.equal(a.count(I.COINS), 0, "the 30-coin fare is taken");
+});
+
+test("Quests off: Karamja gloves take the seamen's 15-coin fare", async () => {
+  const { ItemIdentifiers: I } = core;
+  const a = actor(core.NpcIdentifiers.SEAMAN_THRESNOR, [[I.COINS, 15]], [3029, 3217, 0]);
+  a.p.getEquipment().setItem(core.Equipment.HANDS_SLOT, new core.Item(I.KARAMJA_GLOVES_1, 1));
+  a.talkTo();
+  await a.choose("Yes please.");
+  await a.playToEnd();
+  a.tick(12);
+  assert.ok(!a.lines.some((line) => /enough money/i.test(line)), "15 coins pay with the gloves");
+  assert.deepEqual([a.p.getLocation().getX(), a.p.getLocation().getY(), a.p.getLocation().getZ()],
+    [2956, 3146, 0], "the gloves' half fare still sails");
+  assert.equal(a.count(I.COINS), 0, "the 15-coin fare is taken");
+});
+
+test("Quests off: Captain Tobias offers the post-Pandemonium crossings and the gloves fare", async () => {
+  const { ItemIdentifiers: I } = core;
+  const a = actor(core.NpcIdentifiers.CAPTAIN_TOBIAS, [[I.COINS, 15]], [3029, 3217, 0]);
+  a.p.getEquipment().setItem(core.Equipment.HANDS_SLOT, new core.Item(I.KARAMJA_GLOVES_1, 1));
+  a.talkTo();
+  assert.ok(a.lines.some((line) => /for 15 coins/.test(line)),
+    "the shim selects the after-Pandemonium transcript and its glove condition resolves");
+  await a.choose("Yes please.");
+  await a.choose("I'd like to go to Musa Point.");
+  await a.playToEnd();
+  a.tick(12);
+  assert.deepEqual([a.p.getLocation().getX(), a.p.getLocation().getY(), a.p.getLocation().getZ()],
+    [2956, 3146, 0], "Tobias's Musa Point action sails");
+  assert.equal(a.count(I.COINS), 0, "the 15-coin fare is taken");
+});
+
+test("Quests off: the Rellika lighthouse front door crosses its threshold", () => {
+  const a = actor(core.NpcIdentifiers.GUNNJORN ?? 1, [], [2509, 3635, 0]);
+  const definition = { getInteractions: () => ["Walk-through"], getName: () => "Doorway" };
+  const object = {
+    getId: () => 4577, getDefinition: () => definition, getLocation: () => new core.Location(2509, 3636, 0),
+    getType: () => 0, getFace: () => 3,
+  };
+  const click = () => {
+    const event = { player: a.p, object, objectId: 4577, definition,
+      location: new core.Location(2509, 3636, 0), option: "Walk-through", clickType: 1, handled: false };
+    PM.emitObjectInteraction(event);
+    return event;
+  };
+  const at = () => [a.p.getLocation().getX(), a.p.getLocation().getY(), a.p.getLocation().getZ()];
+  const entry = click();
+  assert.equal(entry.handled, true, "the Quests-off shim owns the lighthouse doorway");
+  assert.deepEqual(at(), [2509, 3636, 0], "the first click crosses into the lighthouse");
+  click();
+  assert.deepEqual(at(), [2509, 3635, 0], "the same door crosses back out");
+});

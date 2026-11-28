@@ -1,7 +1,332 @@
-/** Pirate's Treasure. Capture evidence: docs/f2p-coastal-parity.md. */
+/**
+ * The Port Sarim boats and the customs officer's fare conditions, shared by the quest (Quests on)
+ * and the Quests-off shim. QuestAutoComplete loads the quest module through a definition-only
+ * proxy, so its own hook registrations never run on a Quests-off world; PiratesTreasure.Quests.js
+ * calls attachBoats() with the real API there (issue 219).
+ */
+function attachBoats(api) {
+  const { Equipment, ItemIdentifiers, Location, Task, TaskManager, NpcIdentifiers } = api.core;
+  /**
+   * The boats, as the user's rev 242 capture PiratesTreasure plays every Karamja crossing (ticks 171, 187, 221,
+   * 327, 343, 431, 822; every Karamja boat recording since rev 227 agrees): "You pay the boarding charge of 30
+   * coins." and "You board the ship and sail to <port>." on the click, the sea jingle and fade_overlay out, the
+   * dock five ticks later, the fade back in two ticks after that and the overlay closed two more. No message box.
+   */
+  const PORT_SARIM_LANDING = new Location(3029, 3217, 0);
+  const MUSA_POINT_LANDING = new Location(2956, 3146, 0);
+  const PANDEMONIUM_LANDING = new Location(3065, 3002, 0);
+  /** Everything south of this is the Pandemonium's waters, well clear of Port Sarim (y 3190+). */
+  const PANDEMONIUM_MAX_Y = 3100;
+  const TOPLEVEL = 161;
+  const OVERLAY_ATMOSPHERE_UID = (TOPLEVEL << 16) | 1;
+  const FADE_OVERLAY = 174;
+  const FADE_SCRIPT = 948;
+  const FADE_CYCLES = 50;
+  const SEA_SONG = 147;
+  const SEA_JINGLE = 171;
+  const VOYAGE_LAND_TICK = 5;
+  const VOYAGE_FADE_IN_TICK = 7;
+  const VOYAGE_CLOSE_TICK = 9;
+  const FARE = 30;
+  /** The half fare for worn Karamja gloves, both ways (the customs officer's Pay-fare transcript; Wiki, Seaman Lorris). */
+  const GLOVES_FARE = 15;
+  const COINS_ITEM_ID = ItemIdentifiers.COINS;
+  const RUM_ITEM_ID = ItemIdentifiers.KARAMJAN_RUM;
+  const CUSTOMS_OFFICER_IDS = new Set([
+    NpcIdentifiers.CUSTOMS_OFFICER,
+    NpcIdentifiers.CUSTOMS_OFFICER_2,
+  ]);
+  /** Seamen/Tobias "The player is transported to Karamja." action steps. */
+  const SAIL_TO_KARAMJA_STEP_IDS = new Set(["0dBZni", "ZZHN0-", "oJnbxR", "aCDRxJ"]);
+  /** Tobias's after-Pandemonium "The player is then transported to the Pandemonium." step. */
+  const SAIL_TO_PANDEMONIUM_STEP_ID = "yrFrGT";
+  /** Their "If the player does not have enough coins" conditions. */
+  const SAIL_FARE_CONDITION_IDS = new Set(["4EHa7z", "PWA2Z3", "FUAwJK"]);
+  /** Customs officer payment steps: fare 30, 15 with Karamja gloves, free with Charos. */
+  const SAIL_BACK_FARES = new Map([
+    ["QF4lwJ", 30],
+    ["ThyZB7", 15],
+    ["upG45P", 0],
+  ]);
+  /** "The customs officer confiscates your rum." (three pages). */
+  const RUM_CONFISCATE_STEP_IDS = new Set(["JN4f2Q", "pUSUQY", "et2BjU", "CO6KKg", "pNZxTm"]);
+  /** Players crossing on a boat, mapped to the trip's landing (run early on logout). */
+  const sailing = new Map();
+
+  /** Runs `action` once, `ticks` from now, while the player is logged in. */
+  function later(player, ticks, action) {
+    const task = new Task(ticks, player, false);
+    task.execute = () => {
+      task.stop();
+      if (player.isRegistered?.() !== false) action();
+    };
+    TaskManager.submit(task);
+  }
+
+  /** Takes `fare` coins, or reports the shortfall so the caller can refuse passage. */
+  function payFare(player, fare) {
+    if (fare <= 0) return true;
+    const inventory = player.getInventory();
+    if (inventory.getAmount(COINS_ITEM_ID) < fare) return false;
+    inventory.deleteNumber(COINS_ITEM_ID, fare);
+    return true;
+  }
+
+  /** Wiki (Seaman Lorris, Karamja Diary): 15 coins while wearing any Karamja gloves. */
+  function wearsKaramjaGloves(player) {
+    const gloves = player.getEquipment?.()?.getItems?.()?.[Equipment.HANDS_SLOT];
+    return /^Karamja gloves/.test(gloves?.getDefinition?.()?.getName?.() ?? "");
+  }
+
+  function boatFare(player) {
+    return wearsKaramjaGloves(player) ? GLOVES_FARE : FARE;
+  }
+
+  /** The customs officer's free-passage option needs the Ring of Charos(a) worn. */
+  function wearsRingOfCharos(player) {
+    const ring = player.getEquipment?.()?.get?.(Equipment.RING_SLOT);
+    return ring?.getId?.() === ItemIdentifiers.RING_OF_CHAROS_A_;
+  }
+
+  function sailToKaramja(player) {
+    sailFromPortSarim(player, MUSA_POINT_LANDING, "Musa Point", "port-sarim-musa-point");
+  }
+
+  function sailFromPortSarimToPandemonium(player) {
+    sailFromPortSarim(player, PANDEMONIUM_LANDING, "the Pandemonium", "port-sarim-pandemonium");
+  }
+
+  function sailFromPortSarim(player, destination, port, route) {
+    if (sailing.has(player)) return;
+    const fare = boatFare(player);
+    if (player.getInventory().getAmount(COINS_ITEM_ID) < fare) {
+      player.sendMessage("You don't have enough coins to pay for passage.");
+      return;
+    }
+    voyage(player, destination, port, route, fare);
+  }
+
+  function travelToKaramja({ player }) {
+    sailToKaramja(player);
+  }
+
+  function travelToPandemonium({ player }) {
+    sailFromPortSarimToPandemonium(player);
+  }
+
+  function travelToPortSarim({ player }) {
+    leaveKaramja(player, PORT_SARIM_LANDING, "Port Sarim", "musa-point-port-sarim");
+  }
+
+  function travelFromKaramjaToPandemonium({ player }) {
+    leaveKaramja(player, PANDEMONIUM_LANDING, "the Pandemonium", "musa-point-pandemonium");
+  }
+
+  /**
+   * The customs officer's travel options (the Pay-fare transcript): worn Karamja gloves halve the
+   * fare, and rum carried aboard is confiscated as the fare is paid. Captured with rum and 30 coins
+   * (rev 242 capture, tick 327): one line, "You pay the boarding charge of 30 coins. However, the
+   * customs officer confiscates your rum before letting you board.", and the ship sails.
+   */
+  function leaveKaramja(player, destination, port, route) {
+    if (sailing.has(player)) return;
+    const gloves = wearsKaramjaGloves(player);
+    const fare = gloves ? GLOVES_FARE : FARE;
+    if (player.getInventory().getAmount(COINS_ITEM_ID) < fare) {
+      player.sendMessage(gloves
+        ? "You do not have enough coins to pay passage. You need 15 when wearing the Karamja gloves."
+        : `You do not have enough coins to pay passage, you need ${fare}.`);
+      return;
+    }
+    const rum = player.getInventory().getAmount(RUM_ITEM_ID);
+    let paid = gloves
+      ? "The officer smiles as she recognises your Karamja gloves and lets you pass for half price - 15 coins."
+      : `You pay the boarding charge of ${fare} coins.`;
+    if (rum > 0) {
+      // Ours: only the 30-coin line with rum is captured; the gloves line takes the same ending.
+      player.getInventory().deleteNumber(RUM_ITEM_ID, rum);
+      paid = `${gloves ? `You pay the boarding charge of ${fare} coins.` : paid} However, the customs officer confiscates your rum before letting you board.`;
+    }
+    voyage(player, destination, port, route, fare, paid);
+  }
+
+  /**
+   * Seaman Morris sails from the Pandemonium (3063-3065, 3002-3004 since rev 229). npc-spawns.json still
+   * has his old Port Sarim spot (3050,3193), where his options are left alone rather than charging for a
+   * hop across the docks.
+   */
+  function onPandemonium(npc) {
+    const at = npc?.getLocation?.();
+    return at != null && at.getY() < PANDEMONIUM_MAX_Y;
+  }
+
+  function travelFromPandemoniumToPortSarim({ player, npc }) {
+    if (onPandemonium(npc)) leavePandemonium(player, PORT_SARIM_LANDING, "Port Sarim", "pandemonium-port-sarim");
+  }
+
+  function travelFromPandemoniumToMusaPoint({ player, npc }) {
+    if (onPandemonium(npc)) leavePandemonium(player, MUSA_POINT_LANDING, "Musa Point", "pandemonium-musa-point");
+  }
+
+  /** Seaman Morris's fare is the boats' own 30 coins (rev 242 capture, tick 187); the gloves' half fare is ours. */
+  function leavePandemonium(player, destination, port, route) {
+    if (sailing.has(player)) return;
+    const fare = boatFare(player);
+    if (player.getInventory().getAmount(COINS_ITEM_ID) < fare) {
+      // Ours: no capture of Seaman Morris without the fare.
+      player.sendMessage("You don't have enough coins to pay for passage.");
+      return;
+    }
+    voyage(player, destination, port, route, fare);
+  }
+
+  /**
+   * A crossing, as captured: the fare and the boarding line on the click, the sea jingle and the fade out,
+   * the landing at VOYAGE_LAND_TICK, the fade back in and the overlay closed after. The player is held
+   * still until the fade comes back; a logout before the landing lands them (cleanup).
+   */
+  function voyage(player, destination, port, route, fare, paidLine) {
+    if (sailing.has(player) || !payFare(player, fare)) return false;
+    const sender = player.getPacketSender();
+    if (paidLine) player.sendMessage(paidLine);
+    else if (fare > 0) player.sendMessage(`You pay the boarding charge of ${fare} coins.`);
+    player.sendMessage(`You board the ship and sail to ${port}.`);
+    const from = player.getLocation().clone?.() ?? player.getLocation();
+    player.getDialogueManager().reset();
+    player.getMovementQueue().reset().setBlockMovement(true);
+    player.setUntargetable(true);
+    sender.sendSong(SEA_SONG).sendJingle(SEA_JINGLE, 0);
+    sender.mountSubInterface(OVERLAY_ATMOSPHERE_UID, FADE_OVERLAY, 1, { postScripts: [{ scriptId: FADE_SCRIPT, args: [0, 255, 0, 0, FADE_CYCLES] }] });
+    const trip = { landed: false };
+    trip.land = () => {
+      if (trip.landed) return;
+      trip.landed = true;
+      player.moveTo(destination);
+      api.emitCustomEvent("ferries:arrived", { player, route });
+    };
+    sailing.set(player, trip);
+    api.emitCustomEvent("ferries:departed", { player, route, from });
+    later(player, VOYAGE_LAND_TICK, () => trip.land());
+    later(player, VOYAGE_FADE_IN_TICK, () => {
+      if (sailing.get(player) !== trip) return;
+      sailing.delete(player);
+      player.getMovementQueue().setBlockMovement(false);
+      player.setUntargetable(false);
+      const mount = sender.mountSubInterface(OVERLAY_ATMOSPHERE_UID, FADE_OVERLAY, 1, { postScripts: [{ scriptId: FADE_SCRIPT, args: [0, 0, 0, 255, FADE_CYCLES] }] });
+      later(player, VOYAGE_CLOSE_TICK - VOYAGE_FADE_IN_TICK, () => sender.closeSubInterfaceMount(mount));
+    });
+    return true;
+  }
+
+  function hasRum(player) {
+    return player.getInventory().getAmount(RUM_ITEM_ID) > 0;
+  }
+
+  function answerCondition({ npcId, player, text, stepId }) {
+    const value = String(text).toLowerCase();
+
+    if (CUSTOMS_OFFICER_IDS.has(npcId)) {
+      if (value.includes("does not have karamjan rum")) return !hasRum(player);
+      if (value.includes("has karamjan rum")) return hasRum(player);
+      const coins = player.getInventory().getAmount(COINS_ITEM_ID);
+      if (value.includes("karamja gloves")) {
+        if (!wearsKaramjaGloves(player)) return false;
+        if (value.includes("does not have 15")) return coins < GLOVES_FARE;
+        if (value.includes("has 15")) return coins >= GLOVES_FARE;
+        return true;
+      }
+      // The Karamja gloves' half fare comes before the 30-coin answers.
+      if (stepId === "l2iXlt" || stepId === "o99Ow0" || value.includes("does not have enough coins")) {
+        return !wearsKaramjaGloves(player) && coins < FARE;
+      }
+      if (stepId === "GGmLiT" || value.includes("has 30 coins")) {
+        return !wearsKaramjaGloves(player) && coins >= FARE;
+      }
+      if (value.includes("ring of charos")) return wearsRingOfCharos(player);
+    }
+
+    if (SAIL_FARE_CONDITION_IDS.has(stepId)) {
+      // "Not enough money" uses the fare the Travel click charges: 15 in Karamja gloves (Wiki, Seaman Lorris).
+      return player.getInventory().getAmount(COINS_ITEM_ID) < boatFare(player);
+    }
+
+    // Tobias's after-Pandemonium line picks the 15-coin gloves wording.
+    if (stepId === "SttHf4" || value.includes("not wearing karamja gloves")) return !wearsKaramjaGloves(player);
+    if (stepId === "9PHLnz" || value.includes("wearing karamja gloves")) return wearsKaramjaGloves(player);
+
+    return null;
+  }
+
+  function handleAction(event) {
+    const { player, npcId, stepId } = event;
+    if (CUSTOMS_OFFICER_IDS.has(npcId) && RUM_CONFISCATE_STEP_IDS.has(stepId)) {
+      if (event.text) player.sendMessage(String(event.text));
+      // The carried bottle only: rum already stashed or shipped in Luthas's crate stays there.
+      if (hasRum(player)) player.getInventory().deleteNumber(RUM_ITEM_ID, 1);
+      event.handled = true;
+      return;
+    }
+    if (SAIL_TO_KARAMJA_STEP_IDS.has(stepId)) {
+      sailToKaramja(player);
+      event.handled = true;
+      event.end = true;
+      return;
+    }
+    if (stepId === SAIL_TO_PANDEMONIUM_STEP_ID) {
+      sailFromPortSarimToPandemonium(player);
+      event.handled = true;
+      event.end = true;
+      return;
+    }
+    const returnFare = SAIL_BACK_FARES.get(stepId);
+    if (returnFare !== undefined) {
+      // The talked-through crossing pays and sails as the Travel click does; the transcript's
+      // "The ship arrives at Port Sarim." box is the pre-fade voyage's, so the chain ends here.
+      voyage(player, PORT_SARIM_LANDING, "Port Sarim", "musa-point-port-sarim", returnFare);
+      event.handled = true;
+      event.end = true;
+    }
+  }
+
+  /** A logout mid-crossing lands the player where the boat was going. */
+  function cleanup(player) {
+    const trip = sailing.get(player);
+    sailing.delete(player);
+    if (!trip) return;
+    trip.land();
+    player.getMovementQueue().setBlockMovement(false);
+    player.setUntargetable(false);
+  }
+
+  /** A shutdown mid-crossing lands everyone where their boat was going, as a logout does. */
+  function landEveryone() {
+    for (const [player, trip] of [...sailing]) {
+      sailing.delete(player);
+      trip.land();
+    }
+  }
+
+  api.onNpcDialogueCondition(answerCondition);
+  api.onCustomEvent("npc-dialogue:action", handleAction);
+  // After Pandemonium (varbit 18314) the boats' Travel becomes "Musa Point" and "The Pandemonium".
+  api.onNpcsInteraction(["Seaman Thresnor", "Seaman Lorris", "Captain Tobias"], {
+    Travel: travelToKaramja, "Musa Point": travelToKaramja, "The Pandemonium": travelToPandemonium,
+  });
+  api.onNpcInteraction("Customs officer", {
+    Travel: travelToPortSarim, "Port Sarim": travelToPortSarim, "The Pandemonium": travelFromKaramjaToPandemonium,
+  });
+  // Seaman Morris sails the Pandemonium's passengers back (rev 242 capture, tick 187).
+  api.onNpcInteraction("Seaman Morris", {
+    "Port Sarim": travelFromPandemoniumToPortSarim, "Musa Point": travelFromPandemoniumToMusaPoint,
+  });
+
+  return { cleanup, landEveryone, sailing, sailToKaramja, sailFromPortSarimToPandemonium, boatFare, answerCondition, handleAction };
+}
+
 module.exports = function registerPiratesTreasureQuest(api) {
   const { Equipment, Item, Location, ItemIdentifiers, NpcIdentifiers, ObjectIdentifiers, GameObject, Animation, Task, TaskManager, CountdownTask, StatementDialogue } = api.core;
   const { registerQuest, startTranscript, questNamed } = require("../QuestRuntime");
+  const boats = attachBoats(api);
 
   const FRANK_NPC_ID = NpcIdentifiers.REDBEARD_FRANK;
   const WYDIN_NPC_ID = NpcIdentifiers.WYDIN;
@@ -59,30 +384,6 @@ module.exports = function registerPiratesTreasureQuest(api) {
   const PICK_SOUND = 2582;
   const PICK_ANIMATION = 832;
 
-  /**
-   * The boats, as the user's rev 242 capture PiratesTreasure plays every Karamja crossing (ticks 171, 187, 221,
-   * 327, 343, 431, 822; every Karamja boat recording since rev 227 agrees): "You pay the boarding charge of 30
-   * coins." and "You board the ship and sail to <port>." on the click, the sea jingle and fade_overlay out, the
-   * dock five ticks later, the fade back in two ticks after that and the overlay closed two more. No message box.
-   */
-  const PORT_SARIM_LANDING = new Location(3029, 3217, 0);
-  const MUSA_POINT_LANDING = new Location(2956, 3146, 0);
-  const PANDEMONIUM_LANDING = new Location(3065, 3002, 0);
-  /** Everything south of this is the Pandemonium's waters, well clear of Port Sarim (y 3190+). */
-  const PANDEMONIUM_MAX_Y = 3100;
-  const TOPLEVEL = 161;
-  const OVERLAY_ATMOSPHERE_UID = (TOPLEVEL << 16) | 1;
-  const FADE_OVERLAY = 174;
-  const FADE_SCRIPT = 948;
-  const FADE_CYCLES = 50;
-  const SEA_SONG = 147;
-  const SEA_JINGLE = 171;
-  const VOYAGE_LAND_TICK = 5;
-  const VOYAGE_FADE_IN_TICK = 7;
-  const VOYAGE_CLOSE_TICK = 9;
-  const FARE = 30;
-  /** The half fare for worn Karamja gloves, both ways (the customs officer's Pay-fare transcript; Wiki, Seaman Lorris). */
-  const GLOVES_FARE = 15;
   const GARDENER_SHOUT = "First moles, now this! Take this, vandal!";
   const RUM_SPILLED = "Your Karamjan rum gets broken and spilled.";
   /** Gerrant's hooked apron (piratetreasure_apron), taken as a white apron (data/definitions/ground-items.json). */
@@ -109,8 +410,6 @@ module.exports = function registerPiratesTreasureQuest(api) {
   const WYDIN_HIRE_CONDITION_ID = "06RiCk";
   /** "If the player has enough coins:" under the bartender's rum option. */
   const BARTENDER_RUM_COINS_ID = "HEeY2G";
-  /** "The customs officer confiscates your rum." (three pages). */
-  const RUM_CONFISCATE_STEP_IDS = new Set(["JN4f2Q", "pUSUQY", "et2BjU", "CO6KKg", "pNZxTm"]);
   /** "30 coins" actions on the two Luthas payment pages. */
   const PAYMENT_STEP_IDS = new Set(["76-Dox", "1YHx0E"]);
   const PAYMENT_MESSAGE_ID = "A0JWWz";
@@ -118,18 +417,6 @@ module.exports = function registerPiratesTreasureQuest(api) {
   const RECLAIM_KEY_STEP_ID = "0m95Tl";
   /** "Frank happily takes the rum... and hands you a key." */
   const RUM_HANDIN_STEP_ID = "Uy0FFQ";
-  /** Seamen/Tobias "The player is transported to Karamja." action steps. */
-  const SAIL_TO_KARAMJA_STEP_IDS = new Set(["0dBZni", "ZZHN0-", "oJnbxR", "aCDRxJ"]);
-  /** Tobias's after-Pandemonium "The player is then transported to the Pandemonium." step. */
-  const SAIL_TO_PANDEMONIUM_STEP_ID = "yrFrGT";
-  /** Their "If the player does not have enough coins" conditions. */
-  const SAIL_FARE_CONDITION_IDS = new Set(["4EHa7z", "PWA2Z3", "FUAwJK"]);
-  /** Customs officer payment steps: fare 30, 15 with Karamja gloves, free with Charos. */
-  const SAIL_BACK_FARES = new Map([
-    ["QF4lwJ", 30],
-    ["ThyZB7", 15],
-    ["upG45P", 0],
-  ]);
   /** "If the player has completed Rum Deal:" before Frank's Braindeath line (rev 242 capture, tick 57). */
   const RUM_DEAL_CONDITION_IDS = new Set(["6py1j9", "WbtA4m"]);
 
@@ -137,8 +424,6 @@ module.exports = function registerPiratesTreasureQuest(api) {
   /** The gardener each player's last dig spawned; a WeakMap so a lost NPC never sticks. */
   const gardenerByPlayer = new WeakMap();
   const digging = new WeakSet();
-  /** Players crossing on a boat, mapped to the trip's landing (run early on logout). */
-  const sailing = new Map();
   const searchingStoreCrate = new WeakSet();
   const openingChests = new WeakMap();
 
@@ -342,31 +627,6 @@ module.exports = function registerPiratesTreasureQuest(api) {
       if (value.includes("has a white apron")) return hasApron(player);
     }
 
-    if (CUSTOMS_OFFICER_IDS.has(npcId)) {
-      if (value.includes("does not have karamjan rum")) return !hasItem(player, RUM_ITEM_ID);
-      if (value.includes("has karamjan rum")) return hasItem(player, RUM_ITEM_ID);
-      const coins = player.getInventory().getAmount(COINS_ITEM_ID);
-      if (value.includes("karamja gloves")) {
-        if (!wearsKaramjaGloves(player)) return false;
-        if (value.includes("does not have 15")) return coins < GLOVES_FARE;
-        if (value.includes("has 15")) return coins >= GLOVES_FARE;
-        return true;
-      }
-      // The Karamja gloves' half fare comes before the 30-coin answers.
-      if (stepId === "l2iXlt" || stepId === "o99Ow0" || value.includes("does not have enough coins")) {
-        return !wearsKaramjaGloves(player) && coins < FARE;
-      }
-      if (stepId === "GGmLiT" || value.includes("has 30 coins")) {
-        return !wearsKaramjaGloves(player) && coins >= FARE;
-      }
-      if (value.includes("ring of charos")) return wearsRingOfCharos(player);
-    }
-
-    if (SAIL_FARE_CONDITION_IDS.has(stepId)) {
-      // "Not enough money" uses the fare the Travel click charges: 15 in Karamja gloves (Wiki, Seaman Lorris).
-      return player.getInventory().getAmount(COINS_ITEM_ID) < (wearsKaramjaGloves(player) ? GLOVES_FARE : FARE);
-    }
-
     if (npcId === ZEMBO_NPC_ID && value === "during alfred grimhand's barcrawl:") {
       return player.getPacketSender().getVarbit(BARCRAWL_PROGRESS_VARBIT) === 1;
     }
@@ -441,33 +701,6 @@ module.exports = function registerPiratesTreasureQuest(api) {
       // with the coins at the next step (76-Dox), once, as live does (rsprox_transcripts/239/04287.txt).
       event.handled = true;
       return;
-    }
-    if (CUSTOMS_OFFICER_IDS.has(npcId) && RUM_CONFISCATE_STEP_IDS.has(stepId)) {
-      if (event.text) player.sendMessage(String(event.text));
-      // The carried bottle only: rum already stashed or shipped in Luthas's crate stays there.
-      if (hasItem(player, RUM_ITEM_ID)) player.getInventory().deleteNumber(RUM_ITEM_ID, 1);
-      event.handled = true;
-      return;
-    }
-    if (SAIL_TO_KARAMJA_STEP_IDS.has(stepId)) {
-      sailToKaramja(player);
-      event.handled = true;
-      event.end = true;
-      return;
-    }
-    if (stepId === SAIL_TO_PANDEMONIUM_STEP_ID) {
-      sailFromPortSarimToPandemonium(player);
-      event.handled = true;
-      event.end = true;
-      return;
-    }
-    const returnFare = SAIL_BACK_FARES.get(stepId);
-    if (returnFare !== undefined) {
-      // The talked-through crossing pays and sails as the Travel click does; the transcript's
-      // "The ship arrives at Port Sarim." box is the pre-fade voyage's, so the chain ends here.
-      voyage(player, PORT_SARIM_LANDING, "Port Sarim", "musa-point-port-sarim", returnFare);
-      event.handled = true;
-      event.end = true;
     }
   }
 
@@ -610,19 +843,8 @@ module.exports = function registerPiratesTreasureQuest(api) {
   api.onObjectRoute(handleObjectRoute);
   api.onItemAction(handleItemAction);
   api.onCanUseItem(handleCanUseItem);
-  // After Pandemonium (varbit 18314) the boats' Travel becomes "Musa Point" and "The Pandemonium".
-  api.onNpcsInteraction(["Seaman Thresnor", "Seaman Lorris", "Captain Tobias"], {
-    Travel: travelToKaramja, "Musa Point": travelToKaramja, "The Pandemonium": travelToPandemonium,
-  });
-  api.onNpcInteraction("Customs officer", {
-    Travel: travelToPortSarim, "Port Sarim": travelToPortSarim, "The Pandemonium": travelFromKaramjaToPandemonium,
-  });
-  // Seaman Morris sails the Pandemonium's passengers back (rev 242 capture, tick 187).
-  api.onNpcInteraction("Seaman Morris", {
-    "Port Sarim": travelFromPandemoniumToPortSarim, "Musa Point": travelFromPandemoniumToMusaPoint,
-  });
   api.onPlayerLogout(cleanupGardener);
-  api.onServerShutdown(landEveryone);
+  api.onServerShutdown(boats.landEveryone);
   function buyRum(player) {
     const inventory = player.getInventory();
     if (inventory.getAmount(COINS_ITEM_ID) < 27) return;
@@ -630,161 +852,8 @@ module.exports = function registerPiratesTreasureQuest(api) {
     inventory.deleteNumber(COINS_ITEM_ID, 27);
   }
 
-  /** Takes `fare` coins, or reports the shortfall so the caller can refuse passage. */
-  function payFare(player, fare) {
-    if (fare <= 0) return true;
-    const inventory = player.getInventory();
-    if (inventory.getAmount(COINS_ITEM_ID) < fare) return false;
-    inventory.deleteNumber(COINS_ITEM_ID, fare);
-    return true;
-  }
-
-  /** Wiki (Seaman Lorris, Karamja Diary): 15 coins while wearing any Karamja gloves. */
-  function boatFare(player) {
-    return wearsKaramjaGloves(player) ? GLOVES_FARE : FARE;
-  }
-
-  function sailToKaramja(player) {
-    sailFromPortSarim(player, MUSA_POINT_LANDING, "Musa Point", "port-sarim-musa-point");
-  }
-
-  function sailFromPortSarimToPandemonium(player) {
-    sailFromPortSarim(player, PANDEMONIUM_LANDING, "the Pandemonium", "port-sarim-pandemonium");
-  }
-
-  function sailFromPortSarim(player, destination, port, route) {
-    if (sailing.has(player)) return;
-    const fare = boatFare(player);
-    if (player.getInventory().getAmount(COINS_ITEM_ID) < fare) {
-      player.sendMessage("You don't have enough coins to pay for passage.");
-      return;
-    }
-    voyage(player, destination, port, route, fare);
-  }
-
-  function wearsKaramjaGloves(player) {
-    const gloves = player.getEquipment?.()?.getItems?.()?.[Equipment.HANDS_SLOT];
-    return /^Karamja gloves/.test(gloves?.getDefinition?.()?.getName?.() ?? "");
-  }
-
-  /** The customs officer's free-passage option needs the Ring of Charos(a) worn. */
-  function wearsRingOfCharos(player) {
-    const ring = player.getEquipment?.()?.get?.(Equipment.RING_SLOT);
-    return ring?.getId?.() === ItemIdentifiers.RING_OF_CHAROS_A_;
-  }
-
-  function travelToKaramja({ player }) {
-    sailToKaramja(player);
-  }
-
-  function travelToPandemonium({ player }) {
-    sailFromPortSarimToPandemonium(player);
-  }
-
-  function travelToPortSarim({ player }) {
-    leaveKaramja(player, PORT_SARIM_LANDING, "Port Sarim", "musa-point-port-sarim");
-  }
-
-  function travelFromKaramjaToPandemonium({ player }) {
-    leaveKaramja(player, PANDEMONIUM_LANDING, "the Pandemonium", "musa-point-pandemonium");
-  }
-
-  /**
-   * The customs officer's travel options (the Pay-fare transcript): worn Karamja gloves halve the
-   * fare, and rum carried aboard is confiscated as the fare is paid. Captured with rum and 30 coins
-   * (rev 242 capture, tick 327): one line, "You pay the boarding charge of 30 coins. However, the
-   * customs officer confiscates your rum before letting you board.", and the ship sails.
-   */
-  function leaveKaramja(player, destination, port, route) {
-    if (sailing.has(player)) return;
-    const gloves = wearsKaramjaGloves(player);
-    const fare = gloves ? GLOVES_FARE : FARE;
-    if (player.getInventory().getAmount(COINS_ITEM_ID) < fare) {
-      player.sendMessage(gloves
-        ? "You do not have enough coins to pay passage. You need 15 when wearing the Karamja gloves."
-        : `You do not have enough coins to pay passage, you need ${fare}.`);
-      return;
-    }
-    const rum = player.getInventory().getAmount(RUM_ITEM_ID);
-    let paid = gloves
-      ? "The officer smiles as she recognises your Karamja gloves and lets you pass for half price - 15 coins."
-      : `You pay the boarding charge of ${fare} coins.`;
-    if (rum > 0) {
-      // Ours: only the 30-coin line with rum is captured; the gloves line takes the same ending.
-      player.getInventory().deleteNumber(RUM_ITEM_ID, rum);
-      paid = `${gloves ? `You pay the boarding charge of ${fare} coins.` : paid} However, the customs officer confiscates your rum before letting you board.`;
-    }
-    voyage(player, destination, port, route, fare, paid);
-  }
-
-  /**
-   * Seaman Morris sails from the Pandemonium (3063-3065, 3002-3004 since rev 229). npc-spawns.json still
-   * has his old Port Sarim spot (3050,3193), where his options are left alone rather than charging for a
-   * hop across the docks.
-   */
-  function onPandemonium(npc) {
-    const at = npc?.getLocation?.();
-    return at != null && at.getY() < PANDEMONIUM_MAX_Y;
-  }
-
-  function travelFromPandemoniumToPortSarim({ player, npc }) {
-    if (onPandemonium(npc)) leavePandemonium(player, PORT_SARIM_LANDING, "Port Sarim", "pandemonium-port-sarim");
-  }
-
-  function travelFromPandemoniumToMusaPoint({ player, npc }) {
-    if (onPandemonium(npc)) leavePandemonium(player, MUSA_POINT_LANDING, "Musa Point", "pandemonium-musa-point");
-  }
-
-  /** Seaman Morris's fare is the boats' own 30 coins (rev 242 capture, tick 187); the gloves' half fare is ours. */
-  function leavePandemonium(player, destination, port, route) {
-    if (sailing.has(player)) return;
-    const fare = boatFare(player);
-    if (player.getInventory().getAmount(COINS_ITEM_ID) < fare) {
-      // Ours: no capture of Seaman Morris without the fare.
-      player.sendMessage("You don't have enough coins to pay for passage.");
-      return;
-    }
-    voyage(player, destination, port, route, fare);
-  }
-
-  /**
-   * A crossing, as captured: the fare and the boarding line on the click, the sea jingle and the fade out,
-   * the landing at VOYAGE_LAND_TICK, the fade back in and the overlay closed after. The player is held
-   * still until the fade comes back; a logout before the landing lands them (cleanupGardener).
-   */
-  function voyage(player, destination, port, route, fare, paidLine) {
-    if (sailing.has(player) || !payFare(player, fare)) return false;
-    const sender = player.getPacketSender();
-    if (paidLine) player.sendMessage(paidLine);
-    else if (fare > 0) player.sendMessage(`You pay the boarding charge of ${fare} coins.`);
-    player.sendMessage(`You board the ship and sail to ${port}.`);
-    const from = player.getLocation().clone?.() ?? player.getLocation();
-    player.getDialogueManager().reset();
-    player.getMovementQueue().reset().setBlockMovement(true);
-    player.setUntargetable(true);
-    sender.sendSong(SEA_SONG).sendJingle(SEA_JINGLE, 0);
-    sender.mountSubInterface(OVERLAY_ATMOSPHERE_UID, FADE_OVERLAY, 1, { postScripts: [{ scriptId: FADE_SCRIPT, args: [0, 255, 0, 0, FADE_CYCLES] }] });
-    const trip = { landed: false };
-    trip.land = () => {
-      if (trip.landed) return;
-      trip.landed = true;
-      player.moveTo(destination);
-      api.emitCustomEvent("ferries:arrived", { player, route });
-    };
-    sailing.set(player, trip);
-    api.emitCustomEvent("ferries:departed", { player, route, from });
-    later(player, VOYAGE_LAND_TICK, () => trip.land());
-    later(player, VOYAGE_FADE_IN_TICK, () => {
-      if (sailing.get(player) !== trip) return;
-      sailing.delete(player);
-      player.getMovementQueue().setBlockMovement(false);
-      player.setUntargetable(false);
-      const mount = sender.mountSubInterface(OVERLAY_ATMOSPHERE_UID, FADE_OVERLAY, 1, { postScripts: [{ scriptId: FADE_SCRIPT, args: [0, 0, 0, 255, FADE_CYCLES] }] });
-      later(player, VOYAGE_CLOSE_TICK - VOYAGE_FADE_IN_TICK, () => sender.closeSubInterfaceMount(mount));
-    });
-    return true;
-  }
-
+/**
+   * Wiki (Karamjan rum and Pirate's Treasure): carried rum breaks on any teleport, including after
   /**
    * Wiki (Karamjan rum and Pirate's Treasure): carried rum breaks on any teleport, including after
    * retrieval from Wydin's Port Sarim crate. The captured house teleport spills on landing (tick 390).
@@ -1064,27 +1133,12 @@ module.exports = function registerPiratesTreasureQuest(api) {
 
   function cleanupGardener({ player }) {
     closeChest(player);
-    // A logout mid-crossing lands the player where the boat was going.
-    const trip = sailing.get(player);
-    sailing.delete(player);
-    if (trip) {
-      trip.land();
-      player.getMovementQueue().setBlockMovement(false);
-      player.setUntargetable(false);
-    }
+    boats.cleanup(player);
     searchingStoreCrate.delete(player);
     const npc = gardenerByPlayer.get(player);
     if (npc) api.removeNpc(npc);
     gardenerByPlayer.delete(player);
     digging.delete(player);
-  }
-
-  /** A shutdown mid-crossing lands everyone where their boat was going, as a logout does. */
-  function landEveryone() {
-    for (const [player, trip] of [...sailing]) {
-      sailing.delete(player);
-      trip.land();
-    }
   }
 
   function gardenerThreatens(player) {
@@ -1099,3 +1153,5 @@ module.exports = function registerPiratesTreasureQuest(api) {
     return npc.getLocation().isWithinDistance(player.getLocation(), 8);
   }
 };
+
+module.exports.attachBoats = attachBoats;

@@ -53,6 +53,7 @@ function attach(api) {
   if (api.core.WorldDefinition.isMembersWorld()) {
     require("./SirTiffy.Quests")(api);
     require("./ApeAtollGate.Quests").register(api);
+    require("./HorrorFromTheDeep.Quests").register(api);
     require("./RoyalSeedPod.Quests").register(api);
     require("./Eblis.Quests")(api);
     require("./SirPrysin.Quests")(api);
@@ -62,6 +63,7 @@ function attach(api) {
     require("./BeneathCursedSands.Quests")(api);
     require("./TheFinalDawn.Quests")(api);
     require("./WhileGuthixSleeps.Quests")(api);
+    require("./PiratesTreasure.Quests")(api);
     require("./MonkeyMadnessII.Quests")(api);
     require("./ShadowsOfCustodia.Quests").register(api);
     require("./DrakansMedallion.Quests").register(api);
