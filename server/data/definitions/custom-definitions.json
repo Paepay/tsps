@@ -1,4 +1,14 @@
 {
   "version": 1,
-  "rows": []
+  "rows": [
+    {
+      "kind": "npc",
+      "id": 50000,
+      "baseId": 2408,
+      "fields": {
+        "name": "Fozzy",
+        "actions": [null, null, null, null, null]
+      }
+    }
+  ]
 }

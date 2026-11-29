@@ -577,11 +577,35 @@ function summaryFromSave(save) {
 }
 
 /**
+ * Whether the platform owns this world's saves. It accepts Level-Up progress that only grows
+ * (PaeScape_Realms shared/level-up.ts): a save that removes an accepted region or relic, or that
+ * leaves an earlier milestone unclaimed, is refused with HTTP 400. A refused save also cancels
+ * graceful shutdown, so writing a reset here strands the character and blocks every restart (#82).
+ */
+function platformStoresSaves() {
+  try {
+    return require("../persistence/PaeScapePersistenceMode").isHostedPersistence();
+  } catch {
+    return false;
+  }
+}
+
+const PLATFORM_RESET_REFUSED =
+  "This world saves to the PaeScape platform, which only accepts Level-Up progress that grows. " +
+  "Clearing accepted areas or relics would make every later save fail validation and block shutdown " +
+  "(#82), so nothing was reset. Use a local world to test a different build.";
+
+/**
  * Developer (`::resetrelics`): clear every Level-Up relic pick and claim so earned
  * milestones can be chosen again. Relic items already granted stay where they are.
  */
 function resetRelics(player) {
   if (!active()) return player.sendMessage("This world is not running Level-Up."), true;
+  // A claim is the accepted milestone, even if its relic list is momentarily unreadable.
+  if (platformStoresSaves() &&
+      (relics(player).length || integers(player.getAttribute(ATTR.relicClaims)).length)) {
+    return player.sendMessage(PLATFORM_RESET_REFUSED), true;
+  }
   player.setAttribute(ATTR.relics, []);
   player.setAttribute(ATTR.relicClaims, []);
   player.setAttribute(ATTR.leagueRelics, {});
@@ -601,6 +625,11 @@ function resetRelics(player) {
  */
 function resetAreas(player) {
   if (!active()) return player.sendMessage("This world is not running Level-Up."), true;
+  // A claim is the accepted milestone, even if its region list is momentarily shorter.
+  if (platformStoresSaves() &&
+      (regions(player).length > 1 || integers(player.getAttribute(ATTR.regionClaims)).length)) {
+    return player.sendMessage(PLATFORM_RESET_REFUSED), true;
+  }
   player.setAttribute(ATTR.regions, ["misthalin"]);
   player.setAttribute(ATTR.regionClaims, []);
   api.emitCustomEvent("level-up:regions-reset", { player });
@@ -764,6 +793,8 @@ module.exports = {
     spawnLeaguesTutor,
     resetRelics,
     resetAreas,
+    platformStoresSaves,
+    progressFrom,
     ATTR,
   },
 };

@@ -735,9 +735,12 @@ test("login sends editor and plugin definitions even when their combined packet 
     createHash("sha256").update(`${prefix}${index}`).digest("hex")).join("");
   const { npcs, objects } = CacheDefinitions.getBaseCounts();
   const editor = { kind: "loc", id: Math.max(50000, objects), baseId: 1, fields: { desc: noise("editor", 1800) } };
-  const plugin = { kind: "npc", id: Math.max(50000, npcs), baseId: 1, fields: { desc: noise("plugin", 400) } };
   let login;
   Catalog.register({ core, registerContentEndpoint() {}, onServerStartup() {}, onPlayerLogin(handler) { login = handler; } });
+  // The saved overlay may already own the first custom NPC id (Fozzy, #133), so take a free one.
+  let npcId = Math.max(50000, npcs);
+  while (CacheDefinitions.getCustomDefinitionOwner("npc", npcId)) npcId++;
+  const plugin = { kind: "npc", id: npcId, baseId: 1, fields: { desc: noise("plugin", 400) } };
   CacheDefinitions.registerCustomDefinitions([plugin], "test-plugin");
   Document.save(core, root, { row: editor });
   assert.equal(Document.apply(core, root), 1);
