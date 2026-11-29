@@ -14,6 +14,7 @@ const Shared = require('../plugins/minigames/cox/Shared.ChambersOfXeric');
 const Layout = require('../plugins/minigames/cox/Layout.ChambersOfXeric');
 const CoxMap = require('../plugins/minigames/cox/Map.ChambersOfXeric');
 const { MapObjects } = require('../dist/game/entity/impl/object/MapObjects');
+const { ObjectDefinition } = require('../dist/game/definition/ObjectDefinition');
 const Parties = require('../plugins/minigames/cox/Parties.ChambersOfXeric');
 const RaidModule = require('../plugins/minigames/cox/RaidState.ChambersOfXeric');
 const Lobby = require('../plugins/minigames/cox/Lobby.ChambersOfXeric');
@@ -153,6 +154,7 @@ function fakeInventory(slots) {
   const stackable = (id) => ItemDefinition.forId(id)?.isStackable?.() === true;
   const inventory = {
     getItems: () => Array.from({ length: 28 }, (_, slot) => slots[slot] ?? null),
+    get: (slot) => slots[slot] ?? null,
     setItem(slot, item) { slots[slot] = item; return inventory; },
     refreshItems() {},
     getAmount: (id) => slots.reduce((sum, item) => sum + (item?.getId() === id ? item.getAmount() : 0), 0),
@@ -398,7 +400,7 @@ test('a raid: in, started by the leader, points, a safe death, and out', () => {
   Parties.clear();
 });
 
-test('the first room has the steps back out, with Reload, and the raid announces its layout (#158)', () => {
+test('the first room has the cache steps back out, with Reload, and the raid announces its layout (#158, #252)', () => {
   Parties.clear();
   const leader = fakePlayer('Scout');
   channelWith('Scout', leader);
@@ -409,12 +411,34 @@ test('the first room has the steps back out, with Reload, and the raid announces
   ticks(3 + 2);
 
   const entrance = raid.rooms.find((room) => room.key === 'RAID_START');
-  assert.equal(entrance.steps?.getId(), Shared.OBJECT.STEPS_RELOAD, 'the steps carry the leader\'s Reload option');
-  assert.ok(entrance.steps.getLocation().equals(entrance.record.bound), 'the steps stand on the first room\'s bound tile');
+  // The cache's multi-loc is the only Steps object: 49999 resolves through varbit 5423 to 50000
+  // for the leader and 29778 for everyone else (#252).
+  assert.equal(leader.getPacketSender().getVarbit(Shared.VARBIT.TAB_LEADER), 1, 'the leader is flagged to the client');
+  const leaderSteps = ObjectDefinition.forPlayer(49999, leader);
+  assert.equal(leaderSteps?.id, Shared.OBJECT.STEPS_RELOAD, 'the leader sees the Climb/Reload steps');
+  assert.deepEqual(leaderSteps.getActions()?.slice(0, 2), ['Climb', 'Reload']);
+  const member = fakePlayer('Guest');
+  member.getPacketSender().sendVarbit(Shared.VARBIT.TAB_LEADER, 0);
+  assert.equal(ObjectDefinition.forPlayer(49999, member)?.id, Shared.OBJECT.STEPS, 'everyone else sees the plain steps');
+  assert.deepEqual(ObjectDefinition.forPlayer(49999, member)?.getActions()?.filter(Boolean), ['Climb']);
   assert.notEqual(raid.respawn.getX(), undefined, 'raiders land on an open tile beside them');
   const viewer = { getPrivateArea: () => raid.map, getRights: () => 0, getPacketSender: () => leader.getPacketSender() };
-  assert.equal(MapObjects.getPrivateArea(viewer, Shared.OBJECT.STEPS_RELOAD, entrance.record.bound), entrance.steps,
-    'a click on the steps resolves to the placed object');
+  const steps = [];
+  for (let z = 0; z < 4; z++) {
+    for (let x = raid.map.getBaseX(); x < raid.map.getBaseX() + raid.map.widthChunks * 8; x++) {
+      for (let y = raid.map.getBaseY(); y < raid.map.getBaseY() + raid.map.heightChunks * 8; y++) {
+        steps.push(...raid.map.getTemplateObjects(new Location(x, y, z)).filter((object) => object.getId() === 49999));
+      }
+    }
+  }
+  assert.equal(steps.length, 1, 'the cache places exactly one first-room Steps loc');
+  assert.equal(raid.map.roomAt(steps[0].getLocation())?.key, 'RAID_START', 'it stands in the first room');
+  assert.equal(MapObjects.getPrivateArea(viewer, Shared.OBJECT.STEPS_RELOAD, steps[0].getLocation()), steps[0],
+    'the leader\'s click on the cache steps resolves to them');
+  assert.equal(MapObjects.getPrivateArea(viewer, 49999, steps[0].getLocation()), steps[0],
+    'a click carrying the multi-loc id resolves too');
+  assert.equal(MapObjects.getPrivateArea(viewer, Shared.OBJECT.STEPS_RELOAD, entrance.record.bound), null,
+    'no duplicate Steps object stands on the room\'s bound tile');
 
   const summary = raid.layoutSummary();
   assert.ok(summary.startsWith('Start > '), 'the first room comes first');
@@ -1338,4 +1362,112 @@ test('Tekton is never frozen or bound (Wiki: "immune to binding effects, should 
   assert.equal(spawned.hasFlag('combat:unfreezable'), true);
   core.CombatFactory.freezeTicks(spawned, 20, null, null, 'bind');
   assert.equal(spawned.getTimers().has(core.TimerKey.FREEZE), false);
+});
+
+test('the dark relic: Commune opens the skill picker; 150 XP a level in raid skills, 50 elsewhere, and it is used up (#253)', () => {
+  const DarkRelic = require('../plugins/minigames/cox/DarkRelic.ChambersOfXeric');
+  const { Item, Skill } = PluginManager.getCoreApi();
+  const offered = [];
+  DarkRelic({
+    core: PluginManager.getCoreApi(),
+    emitCustomEvent(name, payload) { if (name === 'xpreward:open') offered.push(payload); },
+    onServerStartup(start) { start(); },
+    onItemAction() {},
+  });
+
+  const relicPlayer = (locked = false) => {
+    const player = fakePlayer('Relic');
+    const relic = new Item(21027, 1);
+    player.getInventory().setItem(0, relic);
+    let xp = 0;
+    player.getSkillManager = () => ({
+      getMaxLevel: () => 70,
+      getExperience: () => xp,
+      addExperience: (_skill, amount) => { if (!locked) xp += amount; },
+      xp: () => xp,
+    });
+    return { player, relic };
+  };
+
+  const raid = relicPlayer();
+  assert.equal(DarkRelic.commune({ player: raid.player, item: raid.relic, itemId: 21027, slot: 0 }), true);
+  assert.equal(offered.length, 1, 'Commune opens the skill picker');
+  assert.equal(offered[0].player, raid.player);
+  assert.match(offered[0].onConfirm(Skill.WOODCUTTING, 'Woodcutting'), /10,500 Woodcutting experience/);
+  assert.equal(raid.player.getSkillManager().xp(), 10500);
+  assert.equal(raid.player.getInventory().get(0), null, 'the relic is used up');
+
+  const other = relicPlayer();
+  DarkRelic.commune({ player: other.player, item: other.relic, itemId: 21027, slot: 0 });
+  assert.match(offered[1].onConfirm(Skill.SMITHING, 'Smithing'), /3,500 Smithing experience/,
+    'skills the raid does not train give 50 a level');
+  assert.equal(other.player.getSkillManager().xp(), 3500);
+
+  const refused = relicPlayer(true);
+  DarkRelic.commune({ player: refused.player, item: refused.relic, itemId: 21027, slot: 0 });
+  assert.equal(offered[2].onConfirm(Skill.WOODCUTTING, 'Woodcutting'), null, 'a locked skill keeps the relic');
+  assert.equal(refused.player.getInventory().get(0), refused.relic);
+  assert.ok(refused.player.messages.some((text) => text.includes('cannot gain experience')), 'and the player is told');
+});
+
+test("the chest's Bank-all unnotes commons instead of leaving a second noted stack (#254)", () => {
+  const Rewards = require('../plugins/minigames/cox/Rewards.ChambersOfXeric');
+  const { Item, ItemDefinition } = PluginManager.getCoreApi();
+  const party = new Parties.Party(fakePlayer('Banker'), { key: 'Banker' });
+  const raid = new RaidModule.Raid(party);
+  const player = fakePlayer('Banker');
+  raid.players.add(player);
+  player.setAttribute(RaidModule.ATTR_RAID, raid);
+  const noted = ItemDefinition.forId(207).getNoteId();
+  assert.ok(noted >= 0 && ItemDefinition.forId(noted).isNoted(), 'a noted common exists in the cache');
+  raid.rewards = new Map([['Banker', [{ id: noted, amount: 25 }]]]);
+
+  const added = [];
+  const bank = {
+    contains: () => false,
+    getItems: () => [],
+    getFreeSlots: () => 100,
+    getAddableAmount: (item) => item.getAmount(),
+    add: (item) => { added.push(item); },
+  };
+  player.getBank = () => bank;
+  player.getCurrentBankTab = () => 0;
+
+  assert.equal(Rewards.bankAll({ player }), true);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].getId(), ItemDefinition.forId(noted).unNote(), 'the unnoted id is banked');
+  assert.equal(ItemDefinition.forId(added[0].getId()).isNoted(), false);
+  assert.equal(added[0].getAmount(), 25);
+  assert.equal(raid.rewards.get('Banker').length, 0, 'the chest lets the whole stack go');
+  raid.destroy();
+});
+
+test("the private storage's Bank-all unnotes a stored noted common too (#254)", () => {
+  const Storage = require('../plugins/minigames/cox/Storage.ChambersOfXeric');
+  const { ItemDefinition } = PluginManager.getCoreApi();
+  const player = fakePlayer('Storer');
+  const noted = ItemDefinition.forId(8780).getNoteId();
+  assert.equal(ItemDefinition.forId(noted).isNoted(), true, 'teak planks have a noted id');
+  player.interfaceId = Shared.INTERFACE.PRIVATE_STORAGE;
+  player.getInterfaceId = () => player.interfaceId;
+  player.getSession = () => ({});
+  player.setAttribute('cox:storage-view', { kind: 'private', size: 120, mount: true });
+  player.setAttribute('cox:private-storage', [{ id: noted, amount: 5 }]);
+
+  const added = [];
+  const bank = {
+    contains: () => false,
+    getItems: () => [],
+    getFreeSlots: () => 100,
+    getAddableAmount: (item) => item.getAmount(),
+    add: (item) => { added.push(item); },
+  };
+  player.getBank = () => bank;
+  player.getCurrentBankTab = () => 0;
+
+  assert.equal(Storage.depositOrBankAll({ player }), true);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].getId(), 8780, 'the unnoted plank is banked');
+  assert.equal(ItemDefinition.forId(added[0].getId()).isNoted(), false);
+  assert.deepEqual(Storage.privateItems(player), [], 'the stored stack leaves the storage');
 });

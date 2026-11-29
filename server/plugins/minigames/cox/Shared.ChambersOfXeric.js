@@ -37,8 +37,8 @@ const OBJECT = {
   /** The steps in the first room, back out to Mount Quidamortem. */
   STEPS: 29778,
   /**
-   * The same steps with the leader's Reload option. The cache places neither version in the
-   * first room; this one's second action is what the raid's steps use (rsprox capture 2528).
+   * The leader's version of the first room's steps, resolved from the cache's multi-loc 49999 by
+   * varbit 5423: "Climb" and the Reload option (rsprox capture 2528).
    */
   STEPS_RELOAD: 50000,
   /** The first room's bank chest, and as it is once the raid has begun. */
