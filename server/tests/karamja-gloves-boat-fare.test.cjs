@@ -11,7 +11,16 @@ const { Player } = require("../dist/game/entity/impl/player/Player");
 
 let core;
 const boats = {};
-let answerCondition;
+const conditionHandlers = [];
+// The real PluginManager asks every condition hook and takes the first boolean; the quest and
+// the shared boat unit register complementary handlers (fare here, quest prose elsewhere).
+const answerCondition = (event) => {
+  for (const handler of conditionHandlers) {
+    const result = handler(event);
+    if (typeof result === "boolean") return result;
+  }
+  return null;
+};
 before(async () => {
   await CachePipeline.initialize(path.resolve(__dirname, ".."));
   core = PluginManager.getCoreApi();
@@ -19,7 +28,7 @@ before(async () => {
   const api = new Proxy({ core, getPluginConfig: real.getPluginConfig?.bind(real) }, {
     get: (object, name) => {
       if (name === "onNpcsInteraction") return (names, options) => { for (const n of names) boats[n] = options; };
-      if (name === "onNpcDialogueCondition") return (handler) => { answerCondition = handler; };
+      if (name === "onNpcDialogueCondition") return (handler) => { conditionHandlers.push(handler); };
       return object[name] ?? real[name] ?? (() => {});
     },
   });
