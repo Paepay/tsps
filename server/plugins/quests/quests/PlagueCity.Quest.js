@@ -1193,6 +1193,17 @@ module.exports = function registerPlagueCityQuest(api) {
     rewardItemLabel: "An Ardougne Teleport Scroll",
     buildJournal,
     onReward: grantReward,
+    // The dug tunnel (1785) and climbed pipe (1787) into West Ardougne are sent by
+    // syncObjects on login; a Quests-off world never runs it.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_TUNNEL_OPEN) return;
+      const sender = player.getPacketSender();
+      sender.sendVarbit(VARBIT_DUG_HOLE, 1);
+      sender.sendVarbit(VARBIT_CAN_SEE_EDMOND_UP_TOP, 0);
+      sender.sendVarbit(VARBIT_ELENA_AT_HOME, 1);
+      sender.sendVarbit(VARBIT_PIPE, stage >= STAGE_PIPE_OPEN ? 2 : 1);
+      sender.sendVarbit(VARBIT_KEY_ASKED, 0);
+    },
   });
 
   api.persistAttribute(GRILL_CHECKED_ATTRIBUTE, false);

@@ -912,6 +912,13 @@ module.exports = function registerObservatoryQuest(api) {
     otherRewards: ["A random reward based on the observed constellation"],
     buildJournal,
     onReward: grantReward,
+    // The kitchen gate (varbit 3826) is unlocked during the quest. Restore it when the
+    // quest is completed without playing, so the goblin kitchen stays reachable.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_COMPLETE) return;
+      player.setAttribute(GATE_UNLOCKED_ATTRIBUTE, true);
+      player.getPacketSender().sendVarbit(VARBIT_GATE_UNLOCKED, 1);
+    },
   });
 
   api.persistAttribute(VIEWED_ATTRIBUTE);

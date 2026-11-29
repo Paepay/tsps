@@ -839,6 +839,13 @@ module.exports = function registerAscentOfArceuusQuest(api) {
     ],
     buildJournal,
     onReward: grantReward,
+    // A Quests-off world never runs usePageOnMemoirs, so Kharedst's memoirs would stay
+    // without the Arceuus page (varbit 7917) and its teleport would be locked.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_COMPLETE) return;
+      player.setAttribute(MEMOIR_PAGE_ATTRIBUTE, 1);
+      player.getPacketSender().sendVarbit(MEMOIR_ARC_TELEPORT_VARBIT, 1);
+    },
   });
 
   api.onNpcDialogueVariant(selectVariant);

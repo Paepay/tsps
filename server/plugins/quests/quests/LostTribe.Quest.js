@@ -1423,6 +1423,13 @@ module.exports = function registerLostTribeQuest(api) {
     ],
     buildJournal,
     onReward: grantMiningXp,
+    // The deep hole (varbit 538) is opened during the quest and re-sent on login. A
+    // Quests-off world skips both, so restore the dug hole for completed saves.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_COMPLETE) return;
+      player.setAttribute(BITS_ATTRIBUTE, bits(player) | BIT_HOLE2);
+      player.getPacketSender().sendVarbit(VARBIT_HOLE2, 1);
+    },
   });
 
   api.onNpcInteraction("Sigmund", { "Talk-to": talkSigmund, Pickpocket: pickpocketSigmund });

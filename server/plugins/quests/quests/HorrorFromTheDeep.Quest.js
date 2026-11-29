@@ -943,6 +943,13 @@ module.exports = function registerHorrorFromTheDeepQuest(api) {
     otherRewards: ["The ability to buy god books from Jossik", "Access to the Dagannoth caves"],
     buildJournal,
     onReward: grantReward,
+    // The basement door (35) and the six wall flags (36-48) are re-sent by the login
+    // hook. getFlags() already includes every completed step, so syncAuxiliaryState
+    // restores the opened lighthouse basement on a Quests-off world.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_COMPLETE) return;
+      syncAuxiliaryState(player);
+    },
   });
 
   api.onCustomEvent("player:bootstrap-complete", handleBootstrapComplete);

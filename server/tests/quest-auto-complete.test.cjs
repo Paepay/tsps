@@ -74,7 +74,15 @@ function recordingApi(core, { template = null } = {}) {
     onZoneExit: (box, handler) => hooks.zones.push({ box, handler, enter: false }),
     onItemAction: (...args) => hooks.itemAction.push(typeof args[0] === "function" ? args[0] : args.at(-1)),
   };
-  return { api, hooks, emitted };
+  // Quest shims register many hook kinds (onNpcsInteraction, onObjectFirstClick, ...).
+  // Unknown hook methods are no-ops so this harness exercises the completion path only.
+  const proxied = new Proxy(api, {
+    get(target, property) {
+      if (property in target) return target[property];
+      return typeof property === 'string' ? () => undefined : undefined;
+    },
+  });
+  return { api: proxied, hooks, emitted };
 }
 
 function fakePlayer(bot = false) {

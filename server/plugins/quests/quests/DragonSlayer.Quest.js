@@ -1714,6 +1714,13 @@ module.exports = function registerDragonSlayerQuest(api) {
     ],
     buildJournal,
     onReward: reward,
+    // The Crandor secret wall (varbit 3741) unlocks once the quest is done. Quests-off
+    // worlds skip syncState, so open the wall for completed saves.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_CRANDOR) return;
+      player.setAttribute(ATTR_SHORTCUT, true);
+      player.getPacketSender().sendVarbit(SHORTCUT_VARBIT, 1);
+    },
   });
 
   for (const key of [OFFERINGS_ATTRIBUTE, INSTRUCTIONS_ATTRIBUTE, NED_KNOWS_ATTRIBUTE, ELVARG_SEEN_ATTRIBUTE, ELVARG_KILLED_ATTRIBUTE, EXPLAINED_ATTRIBUTE]) api.persistAttribute(key, 0);
