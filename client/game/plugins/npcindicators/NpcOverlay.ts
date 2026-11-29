@@ -169,7 +169,10 @@ export class NpcOverlay implements WidgetOverlay {
 
     /** The model's projected convex hull (RuneLite's Actor.getConvexHull). */
     private hull(scene: any, npc: HighlightedNpc): Point[] | undefined {
-        const points = scene.npcModelPoints(npc.ecsId, npc.index);
+        // The silhouette provider returns only the vertices that can be extreme in some view,
+        // so a moving NPC's hull costs a few dozen projections instead of every face corner.
+        const points = scene.npcHullPoints?.(npc.ecsId, npc.index) ??
+            scene.npcModelPoints(npc.ecsId, npc.index);
         if (!points || points.length < 3) return undefined;
         const projected: Point[] = [];
         for (const [x, h, y] of points) {

@@ -422,6 +422,13 @@ export function handleWidgetActionPauseButton(
 ): boolean {
     if (!event.widget) return false;
 
+    // IF_SETEVENTS bit 0 marks a pause button, including script 58's option rows. The menu
+    // entry for those rows is Continue even though the row's own text is the option label,
+    // so a flag check is required for right-click menu picks as well as the text fallbacks.
+    const widgetManager = deps.getWidgetManager();
+    const flags = widgetManager?.getWidgetFlags?.(event.widget) ?? (event.widget.flags ?? 0);
+    // Only op 1 resumes: such a widget can still expose further ops of its own (#227).
+    const isFlaggedPauseButton = (flags & 1) !== 0 && (event.opIndex ?? 1) <= 1;
     const buttonText = String(event.widget.buttonText || "")
         .replace(/<[^>]+>/g, "")
         .toLowerCase();
@@ -432,11 +439,10 @@ export function handleWidgetActionPauseButton(
     const hasClickToContinue =
         widgetText.includes("click") && widgetText.includes("continue");
 
-    const isPauseButtonWidget = isContinueButtonText || hasClickToContinue;
+    const isPauseButtonWidget = isContinueButtonText || hasClickToContinue || isFlaggedPauseButton;
 
     if (!isPauseButtonWidget) return false;
 
-    const widgetManager = deps.getWidgetManager();
     if (widgetManager?.canSendResumePauseButton(event.widget) ?? true) {
         const widgetUid =
             (typeof (event.widget as any).id === "number"

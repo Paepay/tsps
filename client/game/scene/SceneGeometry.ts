@@ -11,6 +11,8 @@ export interface SceneGeometry {
     worldToScreen(x: number, height: number, y: number): readonly [number, number] | undefined;
     /** The NPC's posed model triangles in scene units (x, height, y), for hulls and outlines. */
     npcModelPoints(ecsId: number, serverId: number): ReadonlyArray<readonly [number, number, number]> | undefined;
+    /** The posed model's silhouette points in scene units: far fewer than every face corner. */
+    npcHullPoints?(ecsId: number, serverId: number): ReadonlyArray<readonly [number, number, number]> | undefined;
     /** The NPC type's default model height in fine units (RuneLite's logical height). */
     npcHeight(npcTypeId: number): number;
     /**

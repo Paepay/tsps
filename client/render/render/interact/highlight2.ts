@@ -380,10 +380,96 @@ export function buildLocModelHighlightParts(host: WebGLOsrsRendererHost,
     
 }
 
-export function buildNpcModelHighlightTriangles(host: WebGLOsrsRendererHost, 
-        target: NpcHighlightTarget,
-    ): ReadonlyArray<readonly [number, number, number]> | undefined {
+/**
+ * NPC highlight geometry. Animating a model copies it, applies its sequence frames and expands
+ * every face into three points, and the overlay then projects all of those for a screen-space
+ * convex hull. A walking goblin has ~700 unique vertices, so doing that for every highlighted NPC
+ * every frame is what dropped NPC Indicators to 15-20 fps (#223). Poses repeat (a walk cycle is a
+ * few frames the ECS only advances on ticks), so each pose's model and the vertices that can
+ * reach a silhouette from some view direction are cached and shared by the hull and outline
+ * passes.
+ */
+type NpcPoseEntry = {
+    dependencies: readonly unknown[];
+    model: Model;
+    /** The loader's merged base model when this pose was built (see the cache check). */
+    baseModel: Model | undefined;
+    /** Model-unit positions (x, y, z) of the vertices that can reach a silhouette. */
+    points: Float32Array;
+};
 
+const NPC_POSE_CACHE_LIMIT = 192;
+const npcPoseCaches = new WeakMap<WebGLOsrsRendererHost, Map<string, NpcPoseEntry>>();
+
+/** Directions whose extremes cover a model's convex silhouette: an even sphere plus the axes. */
+const NPC_SILHOUETTE_DIRECTIONS = (() => {
+    const out: Array<readonly [number, number, number]> = [];
+    const count = 96;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < count; i++) {
+        const y = 1 - (2 * i + 1) / count;
+        const radius = Math.sqrt(Math.max(0, 1 - y * y));
+        const angle = golden * i;
+        out.push([Math.cos(angle) * radius, y, Math.sin(angle) * radius]);
+    }
+    out.push([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]);
+    return out;
+})();
+
+/** A posed NPC model plus the inputs that make that pose unique. */
+type NpcHighlightPose = {
+    model: Model;
+    /** The cache type the model loader used, after varplayer transforms. */
+    typeId: number;
+    seqId: number;
+    frame: number;
+    overlaySeqId: number;
+    movementFrame: number;
+    /** Model-unit positions (x, y, z) of the vertices that can reach a silhouette. */
+    points: Float32Array;
+};
+
+/** The posed model's vertices that can be extreme in some view direction. */
+function npcSilhouettePoints(model: Model): Float32Array {
+    const count = model.verticesCount | 0;
+    const xs = model.verticesX!;
+    const ys = model.verticesY!;
+    const zs = model.verticesZ!;
+    if (count <= NPC_SILHOUETTE_DIRECTIONS.length + 1) {
+        const all = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            all[i * 3] = xs[i];
+            all[i * 3 + 1] = ys[i];
+            all[i * 3 + 2] = zs[i];
+        }
+        return all;
+    }
+    const chosen = new Set<number>();
+    for (const [dx, dy, dz] of NPC_SILHOUETTE_DIRECTIONS) {
+        let best = 0;
+        let bestDot = -Infinity;
+        for (let i = 0; i < count; i++) {
+            const dot = xs[i] * dx + ys[i] * dy + zs[i] * dz;
+            if (dot > bestDot) {
+                bestDot = dot;
+                best = i;
+            }
+        }
+        chosen.add(best);
+    }
+    const points = new Float32Array(chosen.size * 3);
+    let offset = 0;
+    for (const i of chosen) {
+        points[offset++] = xs[i];
+        points[offset++] = ys[i];
+        points[offset++] = zs[i];
+    }
+    return points;
+}
+
+function resolveNpcHighlightPose(host: WebGLOsrsRendererHost,
+        target: NpcHighlightTarget,
+    ): NpcHighlightPose | undefined {
         const npcEcs = host.osrsClient.npcEcs;
         const ecsId = target.ecsId | 0;
         if (!npcEcs.isActive(ecsId) || !npcEcs.isLinked(ecsId)) return undefined;
@@ -393,85 +479,167 @@ export function buildNpcModelHighlightTriangles(host: WebGLOsrsRendererHost,
         if (!npcModelLoader) return undefined;
 
         const npcTypeId = npcEcs.getNpcTypeId(ecsId) | 0;
-        const npcType = host.osrsClient.npcTypeLoader.load(npcTypeId);
-        if (!npcType) return undefined;
+        const sourceType = host.osrsClient.npcTypeLoader.load(npcTypeId);
+        if (!sourceType) return undefined;
+        let npcType = sourceType;
+        for (let depth = 0; npcType.transforms && depth < 8; depth++) {
+            const transformed = npcType.transform(
+                host.osrsClient.varManager,
+                host.osrsClient.npcTypeLoader,
+            );
+            if (!transformed) return undefined;
+            npcType = transformed;
+        }
 
         const actionSeqId = npcEcs.getSeqId(ecsId) | 0;
         const actionDelay = npcEcs.getSeqDelay?.(ecsId) | 0;
         const { movementSeqId, idleSeqId } = host.resolveNpcMovementSequenceIds(npcEcs, ecsId);
         const actionActive = actionSeqId >= 0 && actionDelay === 0;
         const seqId = actionActive ? actionSeqId : movementSeqId;
-        const frame = Math.max(
-            0,
-            actionActive
-                ? npcEcs.getFrameIndex(ecsId) | 0
-                : npcEcs.getMovementFrameIndex?.(ecsId) | 0,
-        );
+        const frame = Math.max(0, actionActive
+            ? npcEcs.getFrameIndex(ecsId) | 0
+            : npcEcs.getMovementFrameIndex?.(ecsId) | 0);
         const movementFrame = Math.max(0, npcEcs.getMovementFrameIndex?.(ecsId) | 0);
-        const overlaySeqId =
-            actionActive &&
+        const overlaySeqId = actionActive &&
             host.shouldLayerNpcMovementSequence(actionSeqId | 0, movementSeqId | 0, idleSeqId | 0)
                 ? movementSeqId | 0
                 : -1;
 
-        let model =
-            seqId >= 0
-                ? npcModelLoader.getModel(
-                    npcType,
-                    seqId | 0,
-                    frame | 0,
-                    overlaySeqId | 0,
-                    (overlaySeqId >= 0 ? movementFrame : -1) | 0,
-                )
-                : undefined;
-        if (!model) {
-            model = npcModelLoader.getModel(npcType, -1, -1);
+        const typeId = npcType.id | 0;
+        const dependencies: readonly unknown[] = [
+            npcModelLoader, host.osrsClient.npcTypeLoader, sourceType, npcType,
+        ];
+        const key = `${typeId},${seqId},${seqId >= 0 ? frame : -1},${overlaySeqId},` +
+            `${overlaySeqId >= 0 ? movementFrame : -1}`;
+        let cache = npcPoseCaches.get(host);
+        const cached = cache?.get(key);
+        // The loader only caches the merged base model; an animated pose's own copy is per call.
+        if (cached && cached.dependencies.length === dependencies.length &&
+            cached.baseModel === npcModelLoader.modelCache?.get(typeId) &&
+            cached.dependencies.every((value, index) => value === dependencies[index])) {
+            cache!.delete(key);
+            cache!.set(key, cached);
+            return {
+                model: cached.model, typeId, seqId, frame, overlaySeqId, movementFrame,
+                points: cached.points,
+            };
         }
-        if (!model || !model.verticesX || !model.verticesY || !model.verticesZ) {
-            return undefined;
-        }
-        const modelForTriangles = model;
 
+        const model = seqId >= 0
+            ? npcModelLoader.getModel(npcType, seqId | 0, frame | 0, overlaySeqId | 0,
+                (overlaySeqId >= 0 ? movementFrame : -1) | 0)
+            : undefined;
+        const posed = model ?? npcModelLoader.getModel(npcType, -1, -1);
+        if (!posed || !posed.verticesX || !posed.verticesY || !posed.verticesZ) return undefined;
+
+        // getModel hands back a base pose while a sequence's frames are still streaming; caching
+        // that would freeze the highlight in the wrong pose once the assets arrive.
+        const sequenceReady = (id: number, frameIndex: number): boolean => {
+            const sequence = npcModelLoader.seqTypeLoader.load(id | 0);
+            if (!sequence) return false;
+            return sequence.isSkeletalSeq?.()
+                ? !!npcModelLoader.skeletalSeqLoader?.load(sequence.skeletalId)
+                : !sequence.frameIds?.length ||
+                      !!npcModelLoader.seqFrameLoader.load(sequence.frameIds[frameIndex | 0]);
+        };
+        let cacheable = seqId < 0 || sequenceReady(seqId, frame);
+        if (cacheable && overlaySeqId >= 0) cacheable = sequenceReady(overlaySeqId, movementFrame);
+
+        const points = npcSilhouettePoints(posed);
+        if (cacheable) {
+            if (!cache) npcPoseCaches.set(host, cache = new Map());
+            cache.delete(key);
+            cache.set(key, {
+                dependencies,
+                baseModel: npcModelLoader.modelCache?.get(typeId),
+                model: posed,
+                points,
+            });
+            if (cache.size > NPC_POSE_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+        } else cache?.delete(key);
+        return { model: posed, typeId, seqId, frame, overlaySeqId, movementFrame, points };
+}
+
+/** Where the scene draws the NPC: its fine-unit center, height and facing. */
+type NpcHighlightPlacement = {
+    centerX: number;
+    centerZ: number;
+    baseY: number;
+    cos: number;
+    sin: number;
+};
+
+function npcHighlightPlacement(host: WebGLOsrsRendererHost,
+        target: NpcHighlightTarget,
+    ): NpcHighlightPlacement {
+        const npcEcs = host.osrsClient.npcEcs;
+        const ecsId = target.ecsId | 0;
         const mapId = npcEcs.getMapId(ecsId) | 0;
         const mapX = (mapId >> 8) & 0xff;
         const mapY = mapId & 0xff;
-        const centerSceneX = (mapX << 13) + (npcEcs.getX(ecsId) | 0);
-        const centerSceneZ = (mapY << 13) + (npcEcs.getY(ecsId) | 0);
+        const centerX = (mapX << 13) + (npcEcs.getX(ecsId) | 0);
+        const centerZ = (mapY << 13) + (npcEcs.getY(ecsId) | 0);
         const plane = npcEcs.getLevel(ecsId) | 0;
         target.plane = plane;
         // Match NPC rendering height: bridge-aware sampling, ground clearance,
         // and deck height for world entities.
         let baseY = sampleActorHeightForWorldTile(
             host.mapManager,
-            centerSceneX / 128.0,
-            centerSceneZ / 128.0,
+            centerX / 128.0,
+            centerZ / 128.0,
             plane | 0,
             BridgePlaneStrategy.RENDER,
         ).height;
         baseY += RENDER_CONSTANTS.ACTOR_GROUND_CLEARANCE_MODEL_UNITS / 128.0;
         const wvId = npcEcs.getWorldViewId?.(ecsId) ?? -1;
         if (wvId >= 0) {
-            const deckH = host.getWorldEntityDeckHeight(0, 0);
-            baseY += deckH / 128.0;
+            baseY += host.getWorldEntityDeckHeight(0, 0) / 128.0;
         }
         const angle = (npcEcs.getRotation(ecsId) | 0) * RS_TO_RADIANS;
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
+        return { centerX, centerZ, baseY, cos: Math.cos(angle), sin: Math.sin(angle) };
+}
 
-        return host.buildModelTrianglePoints(modelForTriangles, (i) => {
-            const vx = modelForTriangles.verticesX[i] | 0;
-            const vz = modelForTriangles.verticesZ[i] | 0;
+export function buildNpcModelHighlightTriangles(host: WebGLOsrsRendererHost,
+        target: NpcHighlightTarget,
+    ): ReadonlyArray<readonly [number, number, number]> | undefined {
+        const pose = resolveNpcHighlightPose(host, target);
+        if (!pose) return undefined;
+        const { centerX, centerZ, baseY, cos, sin } = npcHighlightPlacement(host, target);
+        const model = pose.model;
+        return host.buildModelTrianglePoints(model, (i) => {
+            const vx = model.verticesX[i] | 0;
+            const vz = model.verticesZ[i] | 0;
             // Match npc.vert.glsl exactly:
             // vec4(vertex.pos, 1.0) * rotationY(angle)
             const rx = vx * cos + vz * sin;
             const rz = -vx * sin + vz * cos;
             return {
-                x: (centerSceneX + rx) / 128.0,
-                y: baseY + modelForTriangles.verticesY[i] / 128.0,
-                z: (centerSceneZ + rz) / 128.0,
+                x: (centerX + rx) / 128.0,
+                y: baseY + model.verticesY[i] / 128.0,
+                z: (centerZ + rz) / 128.0,
             };
         });
-    
+}
+
+/** World-space points of everything that can appear on the NPC's silhouette, for the hull fill. */
+export function buildNpcModelHighlightHullPoints(host: WebGLOsrsRendererHost,
+        target: NpcHighlightTarget,
+    ): ReadonlyArray<readonly [number, number, number]> | undefined {
+        const pose = resolveNpcHighlightPose(host, target);
+        if (!pose) return undefined;
+        const { centerX, centerZ, baseY, cos, sin } = npcHighlightPlacement(host, target);
+        const local = pose.points;
+        const out: Array<readonly [number, number, number]> = [];
+        for (let i = 0; i < local.length; i += 3) {
+            const vx = local[i];
+            const vz = local[i + 2];
+            out.push([
+                (centerX + vx * cos + vz * sin) / 128.0,
+                baseY + local[i + 1] / 128.0,
+                (centerZ - vx * sin + vz * cos) / 128.0,
+            ]);
+        }
+        return out;
 }
 
 /** One model of a loc as the scene places it: model type and rotation, fine-unit offset. */

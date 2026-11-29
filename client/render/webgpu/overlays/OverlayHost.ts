@@ -108,6 +108,7 @@ import {
     buildLocModelHighlightTriangles as buildLocModelHighlightTrianglesViaHost,
     buildLocModelHighlightParts as buildLocModelHighlightPartsViaHost,
     buildNpcModelHighlightTriangles as buildNpcModelHighlightTrianglesViaHost,
+    buildNpcModelHighlightHullPoints as buildNpcModelHighlightHullPointsViaHost,
     resolveNpcMovementSequenceIds,
     resolveNpcHighlightTargetFromServerId,
     buildModelTrianglePoints,
@@ -286,6 +287,13 @@ export class OverlayHost {
                 return p ? [p[0], p[1]] : undefined;
             },
             npcModelPoints: (ecsId, serverId) => this.sceneRaycaster?.npcTrianglesProvider?.(ecsId, serverId) ?? undefined,
+            npcHullPoints: (ecsId, serverId) => buildNpcModelHighlightHullPointsViaHost(this.typedHost, {
+                kind: "npc",
+                ecsId,
+                serverId,
+                npcTypeId: baseNpcTypeId(this.osrsClient.npcEcs.getNpcTypeId(ecsId)),
+                plane: 0,
+            }),
             npcHeight: (npcTypeId) => this.getNpcDefaultHeight(npcTypeId),
             locModelPoints: (loc) => buildLocModelHighlightPartsViaHost(this.typedHost, {
                 kind: "loc",
@@ -1068,6 +1076,12 @@ export class OverlayHost {
         target: NpcHighlightTarget,
     ): ReadonlyArray<readonly [number, number, number]> | undefined {
         return buildNpcModelHighlightTrianglesViaHost(this.typedHost, target);
+    }
+
+    buildNpcModelHighlightHullPoints(
+        target: NpcHighlightTarget,
+    ): ReadonlyArray<readonly [number, number, number]> | undefined {
+        return buildNpcModelHighlightHullPointsViaHost(this.typedHost, target);
     }
 
     getInteractLocModelLoader(): LocModelLoader | undefined {
