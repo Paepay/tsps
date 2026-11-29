@@ -580,6 +580,35 @@ test('a death during the exit fade still keeps the run kit out of graves and Dea
   assert.equal(player.inventory.getValidItems().length + player.equipment.getValidItems().length, 0);
 });
 
+test('a death during the Echo entry fade keeps the escrowed originals out of graves and restores them (issue #221)', () => {
+  bindHooks();
+  const Echo = require('../plugins/minigames/gauntlet/Echo.Gauntlet');
+  const player = fakePlayer('EchoFadeDeath');
+  player.inventory.slots[2] = { id: 4151, amount: 1, meta: { charges: 9 } };
+  player.equipment.slots[3] = { id: 11832, amount: 1 };
+  const originalInventory = Echo.snapshot(player.inventory);
+  const originalEquipment = Echo.snapshot(player.equipment);
+  const run = Run.startRun(player, { corrupted: true, random: seeded(23), echo: { token: 'death-fade-token' } });
+  // Two fade ticks still leave the player in the lobby with the originals carried and escrowed.
+  const drop = { player, shouldDrop: null };
+  hooks.drops[0](drop);
+  assert.equal(drop.shouldDrop, false, 'nothing may be dropped before the Echo kit is handed over');
+  const death = { player, handled: false };
+  hooks.death[0](death);
+  assert.equal(death.handled, true, 'the run handles a death in its own entry fade');
+  assert.equal(run.stage, 'ended');
+  assert.equal(Run.runOf(player), null);
+  assert.equal(player.getAttribute(Echo.ESCROW_ATTRIBUTE), null, 'the escrow is settled, not left behind');
+  assert.equal(player.getAttribute(Run.ATTR_RUN), null);
+  assert.deepEqual(Echo.snapshot(player.inventory), originalInventory);
+  assert.deepEqual(Echo.snapshot(player.equipment), originalEquipment);
+  assert.equal(run.map.isDestroyed(), true);
+  ticks(3); // the pending entry fade must not hand out a kit after the run has ended
+  assert.deepEqual(Echo.snapshot(player.inventory), originalInventory);
+  assert.deepEqual(Echo.snapshot(player.equipment), originalEquipment);
+  assert.equal(player.inventory.getValidItems().length, 1, 'no Echo kit (or grave loot) remains');
+});
+
 test('passing the barrier from its corridor starts the fight and lands on the arena floor', () => {
   bindHooks();
   const player = fakePlayer('Eager');

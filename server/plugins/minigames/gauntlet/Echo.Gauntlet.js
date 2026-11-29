@@ -85,7 +85,11 @@ function startRun(run) {
   // Synchronous save before changing either carried container: a crash can always recover originals.
   save(player);
   player.setAttribute(Run.ATTR_RUN, "echo");
+  // The two fade ticks run in the lobby with the originals still carried: they belong to the
+  // run, so a death there is handled by it instead of dropping the gear into a grave (issue #221).
+  run.entering = true;
   Shared.fadeMove(player, () => {
+    run.entering = false;
     if (run.stage === "ended" || player.isRegistered?.() === false) return;
     try {
     giveKit(player);
@@ -106,6 +110,7 @@ function startRun(run) {
 }
 function endRun(run, reason, { fromArea = false } = {}) {
   if (run.stage === "ended") return;
+  run.entering = false;
   run.stage = "ended";
   run.timer?.stop(); run.hunllef?.stop();
   const { player } = run;
