@@ -17,6 +17,7 @@ const Veins = require("./motherlode/Veins.MotherlodeMine");
 const Machine = require("./motherlode/Machine.MotherlodeMine");
 const Rockfalls = require("./motherlode/Rockfalls.MotherlodeMine");
 const Crates = require("./motherlode/Crates.MotherlodeMine");
+const Fozzy = require("./motherlode/Fozzy.MotherlodeMine");
 
 /** The mine's map square, where the HUD shows. */
 const MINE_ZONE = { ...Mine.MINE, levels: [Mine.MINE.z] };
@@ -185,11 +186,14 @@ function tick() {
   Veins.tick(now);
   Machine.tick(now);
   Rockfalls.tick(now);
+  Fozzy.tick(now);
 }
 
 function start() {
   Veins.spawnAll();
   Machine.start(now);
+  Fozzy.spawn();
+  Fozzy.reset();
   TaskManager.submit(new (class extends Task {
     constructor() { super(1); }
     execute() { tick(); }
@@ -200,11 +204,12 @@ module.exports = {
   name: "MotherlodeMine",
   description: "Motherlode Mine: mining pay-dirt, washing it in Prospector Percy's machine and collecting ore from the sack, with its HUD.",
   members: true,
-  _test: { tick, start, crawl, climb, percyCondition, percyPays, enterMine },
+  _test: { tick, start, crawl, climb, percyCondition, percyPays, enterMine, Fozzy },
   register(api) {
     Machine.init(api);
     Crates.init(api);
     Veins.init(api);
+    Fozzy.init(api);
     api.persistAttribute(Mine.STATE_ATTRIBUTE, { sack: {}, machine: [], held: [] });
     api.onServerStartup(start);
     api.onPlayerLogin(login);
