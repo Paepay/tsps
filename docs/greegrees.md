@@ -69,6 +69,27 @@ Wielding one in combat is refused with "You cannot use this whilst in combat." (
   form's key (`small-ninja-monkey`, `kruk`, ...) while transformed. The Ape Atoll Agility Course
   uses it.
 
+## Human form and Monkey Madness II
+
+- Before Monkey Madness II, the Wiki's aggressive Ape Atoll natives hunt a human inside the
+  island's surface and dungeon rectangles: spider 5238, scorpion 5242, jungle spider 5243 and
+  snake 5244, plus monkey guards 5275 and 5276. The Area's `npcAggressionOverride` flags those
+  ids aggressive and lifts the combat-level gate; the normal tolerance timer, hunt range and
+  spawn range still apply. A definition-only rule would also flip the level 11 bird and the
+  stingray, which the Wiki lists as passive, so the ids are explicit.
+- After Monkey Madness II every native in those rectangles is passive: `npcAggression` returns
+  false for anything the zone contains. The Wiki's stated exceptions are monkey zombies and
+  skeletal apes (5237 and 5281-5283), which keep their own aggression.
+- The Area answers both questions from `quest:is-complete` on `monkey_madness_ii`.
+  `monkeyMadnessIIComplete` also reads `PluginManager.getPluginSwitch("Quests")` directly as a
+  fallback. On a world with the `Quests` plugin switched off, `QuestAutoComplete` registers the
+  quest definitions and completes them at login, so the same tolerance rule applies.
+- The website's `quests` world setting is compiled by
+  `PlatformWorldConfig.toWorldOverlay` into `plugins.Quests = false`. PaeScape persists the
+  accepted overlay as `data/definitions/world.platform.json`, and `PluginManager` reads that
+  snapshot while plugins load, so the switch survives a restart. `ape-atoll-quests-off` and
+  `ape-atoll-quests-off-platform` cover the switch, the completed quest and the passive natives.
+
 ## Hot-coal room checks
 
 The hot-coal room's exit uses the existing RFD scripted crossing back to the temple.
