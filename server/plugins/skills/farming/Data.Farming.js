@@ -155,6 +155,26 @@ function initializeFarmingData() {
 }
 
 const patchKey = (patch) => `${patch.id}:${patch.x}:${patch.y}:${patch.z}`;
+/**
+ * A patch's save key is its id and origin tile. Correcting a generated footprint can move
+ * that origin (Hosidius's north allotment: 1733,3558 -> 1733,3554), so adopt the state saved
+ * under the old origin instead of resetting a growing crop. Only the same id at the same
+ * plane within one patch's footprint can match; a different patch of the same type has its
+ * own object id.
+ */
+function adoptLegacyPatchState(farm, patch) {
+    const key = patchKey(patch);
+    if (farm.patches[key]) return farm.patches[key];
+    const legacy = Object.keys(farm.patches).find((candidate) => {
+        const [id, x, y, z] = candidate.split(":").map(Number);
+        return id === patch.id && z === patch.z && Math.abs(x - patch.x) <= 16 && Math.abs(y - patch.y) <= 16;
+    });
+    if (legacy) {
+        farm.patches[key] = farm.patches[legacy];
+        delete farm.patches[legacy];
+    }
+    return farm.patches[key];
+}
 const WATERABLE = new Set(["ALLOTMENT", "FLOWER", "HOPS"]);
 const COMPOSTABLE_YIELD = new Set(["ALLOTMENT", "HOPS", "HERB", "SEAWEED", "CELASTRUS"]);
 const WOOD_TREES = new Set(["TREE", "HARDWOOD_TREE", "REDWOOD"]);
@@ -234,4 +254,4 @@ const PET_RATES = {
 };
 const petRate = (crop) => PET_RATES[crop.key] ?? PET_RATES[crop.type];
 
-Object.assign(module.exports, { CACHE, CROPS, SEEDS, WATERED_SEEDLINGS, BELLADONNA_HANDWEAR, itemId, initializeFarmingData, patchKey, WATERABLE, COMPOSTABLE_YIELD, WOOD_TREES, petRate, FORMULAS, diseaseNumerator, stageMinutes, diseasedMinutes });
+Object.assign(module.exports, { CACHE, CROPS, SEEDS, WATERED_SEEDLINGS, BELLADONNA_HANDWEAR, itemId, initializeFarmingData, patchKey, adoptLegacyPatchState, WATERABLE, COMPOSTABLE_YIELD, WOOD_TREES, petRate, FORMULAS, diseaseNumerator, stageMinutes, diseasedMinutes });

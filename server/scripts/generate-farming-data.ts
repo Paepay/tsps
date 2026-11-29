@@ -144,11 +144,20 @@ async function main() {
     // Allotments and hops have a separate multiloc on each tile of ONE patch.
     const grouped: any[] = [];
     for (const patch of patches) {
-        const existing = grouped.find(p => p.id === patch.id && p.z === patch.z && Math.abs(p.x - patch.x) < 32 && Math.abs(p.y - patch.y) < 32);
-        if (!existing) grouped.push({ ...patch, maxX: patch.x, maxY: patch.y });
-        else { existing.maxX = Math.max(existing.maxX, patch.x); existing.maxY = Math.max(existing.maxY, patch.y); }
+        // Cluster on the first tile seen, as before, but keep the real footprint bounds:
+        // a patch need not be a rectangle, and its lowest tile is not always the first one
+        // met (Hosidius's north allotment is an L: 1733..1739, 3554..3559).
+        const existing = grouped.find(p => p.id === patch.id && p.z === patch.z && Math.abs(p.anchorX - patch.x) < 32 && Math.abs(p.anchorY - patch.y) < 32);
+        if (!existing) grouped.push({ ...patch, anchorX: patch.x, anchorY: patch.y, minX: patch.x, minY: patch.y, maxX: patch.x, maxY: patch.y });
+        else {
+            existing.minX = Math.min(existing.minX, patch.x);
+            existing.minY = Math.min(existing.minY, patch.y);
+            existing.maxX = Math.max(existing.maxX, patch.x);
+            existing.maxY = Math.max(existing.maxY, patch.y);
+        }
     }
-    const data = { revision: CachePipeline.getActive().revision, source: SOURCE, timing, states, patches: grouped, scenery };
+    const bounds = grouped.map(p => ({ id: p.id, type: p.type, varbit: p.varbit, x: p.minX, y: p.minY, z: p.z, maxX: p.maxX, maxY: p.maxY }));
+    const data = { revision: CachePipeline.getActive().revision, source: SOURCE, timing, states, patches: bounds, scenery };
     fs.writeFileSync(path.join(directory, "farming-data.json"), oneEntryPerLine(data));
     console.log(JSON.stringify({ crops: Object.keys(timing).length, patchObjects: patchObjects.size, patches: grouped.length, unreadable }));
 }
