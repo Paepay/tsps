@@ -343,7 +343,10 @@ export class PlayerDeathTask extends Task {
         const protectItem = player.getSkillManager().getMaxLevel(Skill.PRAYER) >= PrayerData.PROTECT_ITEM.requirement &&
             player.getSkillManager().getCurrentLevel(Skill.PRAYER) > 0 &&
             PrayerHandler.isActivated(player, PrayerHandler.PROTECT_ITEM);
-        return (player.getSkullTimer() > 0 ? 0 : 3) + (protectItem ? 1 : 0);
+        const ruinousProtectItem = player.getSkillManager().getMaxLevel(Skill.PRAYER) >= PrayerData.RUINOUS_PROTECT_ITEM.requirement &&
+            player.getSkillManager().getCurrentLevel(Skill.PRAYER) > 0 &&
+            PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_PROTECT_ITEM);
+        return (player.getSkullTimer() > 0 ? 0 : 3) + (protectItem ? 1 : 0) + (ruinousProtectItem ? 1 : 0);
     }
 
     /**

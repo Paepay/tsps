@@ -628,8 +628,7 @@ function attackStalagmite({ player, object }) {
     return true;
   }
   const style = player.getFightType?.()?.getBonusType?.();
-  const twoHanded = player.getEquipment().getItems()[3]?.getId?.() > 0 && Common.core.ItemDefinition.forId(player.getEquipment().getItems()[3].getId())?.isDoubleHanded?.();
-  if ((style !== 0 && style !== 2 && style != null) || twoHanded) {
+  if (style !== 0 && style !== 2 && style != null) {
     player.sendMessage(spec.unsuitable);
     return true;
   }

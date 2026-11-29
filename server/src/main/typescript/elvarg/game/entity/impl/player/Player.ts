@@ -667,20 +667,26 @@ export class Player extends Mobile {
         }
 
         const rapidHeal = PrayerHandler.isActivated(this, PrayerHandler.RAPID_HEAL);
-        if (this.hitpointsTimerStart < 0 || rapidHeal !== this.rapidHealWasActive) this.restartHitpointsTimer(cycle);
-        this.rapidHealWasActive = rapidHeal;
+        // Ruinous Rejuvenation regenerates three times as fast as natural (Wiki: Rejuvenation).
+        const rejuvenation = PrayerHandler.isActivated(this, PrayerHandler.RUINOUS_REJUVENATION);
+        const fastHeal = rapidHeal || rejuvenation;
+        if (this.hitpointsTimerStart < 0 || fastHeal !== this.rapidHealWasActive) this.restartHitpointsTimer(cycle);
+        this.rapidHealWasActive = fastHeal;
         const elapsed = cycle - this.hitpointsTimerStart;
-        if (elapsed < Player.FAST_HITPOINTS_REGEN_TICKS) return;
+        const healInterval = rejuvenation ? Math.ceil(Player.STAT_RESTORE_TICKS / 3)
+            : rapidHeal ? Player.FAST_HITPOINTS_REGEN_TICKS : Player.STAT_RESTORE_TICKS;
+        if (elapsed < healInterval && elapsed < Player.STAT_RESTORE_TICKS) return;
         const current = skills.getCurrentLevel(Skill.HITPOINTS);
         const max = skills.getMaxLevel(Skill.HITPOINTS);
         if (current < max) {
             // Gear answers once per countdown, again after an equipment change: { fast } halves it,
             // { amount } is what one regen heals.
             if (this.hitpointsRegen === null) {
-                this.hitpointsRegen = { player: this, fast: rapidHeal, amount: 1 };
+                this.hitpointsRegen = { player: this, fast: fastHeal, amount: 1 };
                 PluginManager.emitCustomEvent("stats:hitpoints-regen", this.hitpointsRegen);
             }
-            if (!this.hitpointsRegen.fast && elapsed < Player.STAT_RESTORE_TICKS) return;
+            const interval = Math.min(healInterval, this.hitpointsRegen.fast ? Player.FAST_HITPOINTS_REGEN_TICKS : Player.STAT_RESTORE_TICKS);
+            if (elapsed < interval) return;
             skills.increaseCurrentLevel(Skill.HITPOINTS, this.hitpointsRegen.amount, max);
         } else if (elapsed < Player.STAT_RESTORE_TICKS) {
             return;

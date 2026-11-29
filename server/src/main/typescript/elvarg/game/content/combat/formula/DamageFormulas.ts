@@ -131,6 +131,12 @@ export class DamageFormulas {
             return 123;
         } else if (PrayerHandler.isActivated(player, PrayerHandler.ZEAL)) {
             return 128; // Wiki: Zeal
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_DECIMATE)) {
+            return 127; // Wiki: Decimate +27% Strength
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANCIENT_STRENGTH)) {
+            return 120; // Wiki: Ancient Strength +20%
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_TRINITAS)) {
+            return 115; // Wiki: Trinitas +15%
         }
         return 100;
     }
@@ -144,6 +150,12 @@ export class DamageFormulas {
             return PrayerHandler.deadeyeActive(player) ? 118 : 115; // Wiki: Deadeye
         } else if (PrayerHandler.isActivated(player, PrayerHandler.RIGOUR)) {
             return 123;
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANNIHILATE)) {
+            return 127; // Wiki: Annihilate +27% Ranged Strength
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANCIENT_SIGHT)) {
+            return 120; // Wiki: Ancient Sight +20%
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_TRINITAS)) {
+            return 115; // Wiki: Trinitas +15%
         }
         return 100;
     }
@@ -411,6 +423,15 @@ export class DamageFormulas {
     private static magicDamagePrayerPermille(player: Player): number {
         if (PrayerHandler.isActivated(player, PrayerHandler.AUGURY)) {
             return 40;
+        }
+        if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_VAPORISE)) {
+            return 40; // Wiki: Vaporise +4% Magic Damage
+        }
+        if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANCIENT_WILL)) {
+            return 30; // Wiki: Ancient Will +3% Magic Damage
+        }
+        if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_TRINITAS)) {
+            return 20; // Wiki: Trinitas +2% Magic Damage
         }
         if (PrayerHandler.isActivated(player, PrayerHandler.MYSTIC_MIGHT)) {
             return PrayerHandler.mysticVigourActive(player) ? 30 : 20; // Wiki: Mystic Vigour +3%

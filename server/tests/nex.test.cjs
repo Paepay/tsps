@@ -545,3 +545,58 @@ test("league characters enter the Ancient Prison's inner door free, like the gen
     fakeApi.emitCustomEvent = emit;
   }
 });
+
+test("the Ice Prison takes a two-handed crush weapon such as the Bandos godsword", () => {
+  const Chamber = require("../plugins/bosses/nex/Chamber.Nex");
+  const spec = Common.data.specials.prison;
+  const originalFightFor = Chamber.fightFor;
+  const originalRandom = Math.random;
+  const originalForId = fakeApi.core.ItemDefinition.forId;
+  const originalAnimation = fakeApi.core.Animation;
+  const originalTask = fakeApi.core.Task;
+  const originalTaskManager = fakeApi.core.TaskManager;
+  const location = { equals: () => true };
+  const stalagmite = { getLocation: () => location };
+  const object = { getLocation: () => location };
+  const fight = {
+    effects: { prison: { stalagmites: [stalagmite], inside: [] }, removeLoc: () => {} },
+    players: () => [],
+  };
+  Chamber.fightFor = () => fight;
+  Math.random = () => 0;
+  fakeApi.core.Animation = class {};
+  fakeApi.core.Task = class {};
+  fakeApi.core.TaskManager = { submit: () => {} };
+  fakeApi.core.ItemDefinition.forId = (id) => id === 11804
+    ? { getName: () => "Bandos godsword", isDoubleHanded: () => true }
+    : originalForId(id);
+  const player = (style) => {
+    const messages = [];
+    return {
+      messages,
+      sendMessage: (message) => messages.push(message),
+      getFightType: () => ({ getBonusType: () => style }),
+      getEquipment: () => ({ getItems: () => [{ getId: () => 11804 }] }),
+      getAttackAnim: () => 7044,
+      performAnimation: () => {},
+      getBonusManager: () => ({ getAttackBonus: () => [0, 0, 130, 0] }),
+    };
+  };
+  try {
+    const crusher = player(2);
+    Specials.attackStalagmite({ player: crusher, object });
+    assert.ok(crusher.messages.includes(spec.success), "a crush two-hander breaks the ice");
+    assert.ok(!crusher.messages.includes(spec.unsuitable), "the two-handed weapon is not refused");
+
+    const slasher = player(1);
+    Specials.attackStalagmite({ player: slasher, object });
+    assert.ok(slasher.messages.includes(spec.unsuitable), "a slash weapon is still unsuitable");
+  } finally {
+    Chamber.fightFor = originalFightFor;
+    Math.random = originalRandom;
+    fakeApi.core.ItemDefinition.forId = originalForId;
+    fakeApi.core.Animation = originalAnimation;
+    fakeApi.core.Task = originalTask;
+    fakeApi.core.TaskManager = originalTaskManager;
+  }
+});

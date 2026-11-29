@@ -24,12 +24,55 @@ export class PrayerHandler {
         [25, 22], [26, 23], [37, 24], [34, 25], [35, 26], [33, 27], [36, 28],
     ]);
 
-    public static prayerIdForChild(childId: number): number | null {
+    /**
+     * The Ruinous Powers book's slots. It shares the prayer tab's children 9-32 with the
+     * standard book but draws a different prayer on each (obj param 1751); the book varbit
+     * (14826) decides which meaning a click has. The ids are the PrayerData constants below;
+     * a regression test pins the two together.
+     */
+    private static readonly RUINOUS_BY_CHILD = new Map<number, number>([
+        [9, 31], [10, 32], [11, 33], [12, 39], [13, 45], [14, 46], [15, 47], [16, 38],
+        [17, 37], [18, 36], [19, 41], [20, 30], [21, 35], [22, 52], [23, 42], [24, 40],
+        [25, 48], [26, 50], [27, 49], [28, 51], [29, 53], [30, 43], [31, 44], [32, 34],
+    ]);
+
+    /** Varbit prayerbook: 1 = Ruinous Powers, 0 = the standard book. */
+    public static readonly PRAYER_BOOK_VARBIT = 14826;
+    public static readonly BOOK_STANDARD = 0;
+    public static readonly BOOK_RUINOUS = 1;
+    public static readonly BOOK_ATTRIBUTE = "prayer:book";
+
+    /** The book the player has open: set by the Ruinous powers item (RuinousPowers.LeagueRelics.js). */
+    public static bookOf(player: Player): number {
+        return Number(player.getAttribute(this.BOOK_ATTRIBUTE)) === this.BOOK_RUINOUS ? this.BOOK_RUINOUS : this.BOOK_STANDARD;
+    }
+
+    public static isRuinousBook(player: Player): boolean {
+        return this.bookOf(player) === this.BOOK_RUINOUS;
+    }
+
+    /** Switching books sends varbit 14826 and ends every prayer: the two books share no slot state. */
+    public static setBook(player: Player, book: number): void {
+        const chosen = book === this.BOOK_RUINOUS ? this.BOOK_RUINOUS : this.BOOK_STANDARD;
+        if (this.bookOf(player) !== chosen) {
+            PrayerHandler.deactivatePrayers(player, false);
+            player.setAttribute(this.BOOK_ATTRIBUTE, chosen);
+        }
+        player.getPacketSender().sendVarbit(this.PRAYER_BOOK_VARBIT, chosen);
+    }
+
+    /** A login redraws the prayer tab from the saved book. */
+    public static syncBook(player: Player): void {
+        player.getPacketSender().sendVarbit(this.PRAYER_BOOK_VARBIT, this.bookOf(player));
+    }
+
+    public static prayerIdForChild(player: Player, childId: number): number | null {
+        if (this.isRuinousBook(player)) return this.RUINOUS_BY_CHILD.get(childId) ?? null;
         return this.PRAYER_BY_CHILD.get(childId) ?? null;
     }
 
     public static togglePrayer(player: Player, childId: number): boolean {
-        let prayerId = this.prayerIdForChild(childId);
+        let prayerId = this.prayerIdForChild(player, childId);
         if (prayerId === null) return false;
         prayerId = this.bookPrayer(player, prayerId);
         if (player.getPrayerActive()[prayerId]) this.deactivatePrayer(player, prayerId);
@@ -44,6 +87,8 @@ export class PrayerHandler {
      * { player, replaces }.
      */
     public static bookPrayer(player: Player, prayerId: number): number {
+        // Zeal swaps for Piety in the standard book only; Ruinous has its own slots and no Zeal.
+        if (this.isRuinousBook(player)) return prayerId;
         return prayerId === this.PIETY && this.zealReplacesPiety(player) ? this.ZEAL : prayerId;
     }
 
@@ -124,13 +169,43 @@ export class PrayerHandler {
     public static RIGOUR = 27
     public static AUGURY = 28;
     public static ZEAL = 29;
+    // Ruinous Powers (docs/ruinous-powers.md). Order matches the PrayerData declarations below.
+    public static RUINOUS_REJUVENATION = 30;
+    public static RUINOUS_ANCIENT_STRENGTH = 31;
+    public static RUINOUS_ANCIENT_SIGHT = 32;
+    public static RUINOUS_ANCIENT_WILL = 33;
+    public static RUINOUS_PROTECT_ITEM = 34;
+    public static RUINOUS_GRACE = 35;
+    public static RUINOUS_DAMPEN_MAGIC = 36;
+    public static RUINOUS_DAMPEN_RANGED = 37;
+    public static RUINOUS_DAMPEN_MELEE = 38;
+    public static RUINOUS_TRINITAS = 39;
+    public static RUINOUS_BERSERKER = 40;
+    public static RUINOUS_PURGE = 41;
+    public static RUINOUS_METABOLISE = 42;
+    public static RUINOUS_REBUKE = 43;
+    public static RUINOUS_VINDICATION = 44;
+    public static RUINOUS_DECIMATE = 45;
+    public static RUINOUS_ANNIHILATE = 46;
+    public static RUINOUS_VAPORISE = 47;
+    public static RUINOUS_FUMUS_VOW = 48;
+    public static RUINOUS_UMBRA_VOW = 49;
+    public static RUINOUS_CRUOR_VOW = 50;
+    public static RUINOUS_GLACIES_VOW = 51;
+    public static RUINOUS_WRATH = 52;
+    public static RUINOUS_INTENSIFY = 53;
     public static DEFENCE_PRAYERS: number[] = [PrayerHandler.THICK_SKIN, PrayerHandler.ROCK_SKIN, PrayerHandler.STEEL_SKIN, PrayerHandler.CHIVALRY, PrayerHandler.PIETY, PrayerHandler.ZEAL, PrayerHandler.RIGOUR, PrayerHandler.AUGURY];
     public static STRENGTH_PRAYERS: number[] = [PrayerHandler.BURST_OF_STRENGTH, PrayerHandler.SUPERHUMAN_STRENGTH, PrayerHandler.ULTIMATE_STRENGTH, PrayerHandler.CHIVALRY, PrayerHandler.PIETY, PrayerHandler.ZEAL];
     public static ATTACK_PRAYERS: number[] = [PrayerHandler.CLARITY_OF_THOUGHT, PrayerHandler.IMPROVED_REFLEXES, PrayerHandler.INCREDIBLE_REFLEXES, PrayerHandler.CHIVALRY, PrayerHandler.PIETY, PrayerHandler.ZEAL];
     public static RANGED_PRAYERS: number[] = [PrayerHandler.SHARP_EYE, PrayerHandler.HAWK_EYE, PrayerHandler.EAGLE_EYE, PrayerHandler.RIGOUR];
     public static MAGIC_PRAYERS: number[] = [PrayerHandler.MYSTIC_WILL, PrayerHandler.MYSTIC_LORE, PrayerHandler.MYSTIC_MIGHT, PrayerHandler.AUGURY];
-    public static OVERHEAD_PRAYERS: number[] = [PrayerHandler.PROTECT_FROM_MAGIC, PrayerHandler.PROTECT_FROM_MISSILES, PrayerHandler.PROTECT_FROM_MELEE, PrayerHandler.RETRIBUTION, PrayerHandler.REDEMPTION, PrayerHandler.SMITE];
-    public static PROTECTION_PRAYERS: number[] = [PrayerHandler.PROTECT_FROM_MAGIC, PrayerHandler.PROTECT_FROM_MISSILES, PrayerHandler.PROTECT_FROM_MELEE];
+    public static OVERHEAD_PRAYERS: number[] = [PrayerHandler.PROTECT_FROM_MAGIC, PrayerHandler.PROTECT_FROM_MISSILES, PrayerHandler.PROTECT_FROM_MELEE, PrayerHandler.RETRIBUTION, PrayerHandler.REDEMPTION, PrayerHandler.SMITE,
+        PrayerHandler.RUINOUS_DAMPEN_MAGIC, PrayerHandler.RUINOUS_DAMPEN_RANGED, PrayerHandler.RUINOUS_DAMPEN_MELEE, PrayerHandler.RUINOUS_PURGE, PrayerHandler.RUINOUS_REBUKE, PrayerHandler.RUINOUS_VINDICATION, PrayerHandler.RUINOUS_WRATH];
+    public static PROTECTION_PRAYERS: number[] = [PrayerHandler.PROTECT_FROM_MAGIC, PrayerHandler.PROTECT_FROM_MISSILES, PrayerHandler.PROTECT_FROM_MELEE,
+        PrayerHandler.RUINOUS_DAMPEN_MAGIC, PrayerHandler.RUINOUS_DAMPEN_RANGED, PrayerHandler.RUINOUS_DAMPEN_MELEE];
+    /** The Ruinous offensive prayers are one slot: only one may be on at a time (Wiki: Ruinous Powers). */
+    public static RUINOUS_OFFENSIVE_PRAYERS: number[] = [PrayerHandler.RUINOUS_ANCIENT_STRENGTH, PrayerHandler.RUINOUS_ANCIENT_SIGHT, PrayerHandler.RUINOUS_ANCIENT_WILL,
+        PrayerHandler.RUINOUS_TRINITAS, PrayerHandler.RUINOUS_DECIMATE, PrayerHandler.RUINOUS_ANNIHILATE, PrayerHandler.RUINOUS_VAPORISE, PrayerHandler.RUINOUS_INTENSIFY];
 
     private static getActivationSound(prayerId: number): Sound | null {
         switch (prayerId) {
@@ -163,6 +238,27 @@ export class PrayerHandler {
             case PrayerHandler.PRESERVE: return Sound.PRAYER_RAPID_RESTORE;
             case PrayerHandler.CHIVALRY: return Sound.PRAYER_CHIVALRY;
             case PrayerHandler.PIETY: return Sound.PRAYER_PIETY;
+            // Ruinous Powers reuses the nearest standard prayer's sound; the cache carries no new ones.
+            case PrayerHandler.RUINOUS_REJUVENATION: return Sound.PRAYER_RAPID_HEAL;
+            case PrayerHandler.RUINOUS_ANCIENT_STRENGTH: return Sound.PRAYER_SUPERHUMAN_STRENGTH;
+            case PrayerHandler.RUINOUS_ANCIENT_SIGHT: return Sound.PRAYER_HAWK_EYE;
+            case PrayerHandler.RUINOUS_ANCIENT_WILL: return Sound.PRAYER_MYSTIC_LORE;
+            case PrayerHandler.RUINOUS_PROTECT_ITEM: return Sound.PRAYER_PROTECT_ITEM;
+            case PrayerHandler.RUINOUS_GRACE: return Sound.PRAYER_RAPID_RESTORE;
+            case PrayerHandler.RUINOUS_DAMPEN_MAGIC: return Sound.PRAYER_PROTECT_MAGIC;
+            case PrayerHandler.RUINOUS_DAMPEN_RANGED: return Sound.PRAYER_PROTECT_RANGE;
+            case PrayerHandler.RUINOUS_DAMPEN_MELEE: return Sound.PRAYER_PROTECT_MELEE;
+            case PrayerHandler.RUINOUS_TRINITAS: return Sound.PRAYER_PIETY;
+            case PrayerHandler.RUINOUS_BERSERKER: return Sound.PRAYER_RAPID_RESTORE;
+            case PrayerHandler.RUINOUS_PURGE: return Sound.PRAYER_SMITE;
+            case PrayerHandler.RUINOUS_METABOLISE: return Sound.PRAYER_RAPID_HEAL;
+            case PrayerHandler.RUINOUS_REBUKE: return Sound.PRAYER_RETRIBUTION;
+            case PrayerHandler.RUINOUS_VINDICATION: return Sound.PRAYER_REDEMPTION;
+            case PrayerHandler.RUINOUS_DECIMATE: return Sound.PRAYER_ULTIMATE_STRENGTH;
+            case PrayerHandler.RUINOUS_ANNIHILATE: return Sound.PRAYER_EAGLE_EYE;
+            case PrayerHandler.RUINOUS_VAPORISE: return Sound.PRAYER_MYSTIC_MIGHT;
+            case PrayerHandler.RUINOUS_WRATH: return Sound.PRAYER_RETRIBUTION;
+            case PrayerHandler.RUINOUS_INTENSIFY: return Sound.PRAYER_PIETY;
             default: return null;
         }
     }
@@ -177,6 +273,16 @@ export class PrayerHandler {
                 return PrayerHandler.PROTECT_FROM_MISSILES;
             default:
                 throw new Error("Invalid combat type: " + type);
+        }
+    }
+
+    /** The Ruinous dampen prayer against a combat style (docs/ruinous-powers.md). */
+    public static getRuinousProtectingPrayer(type: CombatType): number {
+        switch (type) {
+            case CombatType.MELEE: return PrayerHandler.RUINOUS_DAMPEN_MELEE;
+            case CombatType.MAGIC: return PrayerHandler.RUINOUS_DAMPEN_MAGIC;
+            case CombatType.RANGED: return PrayerHandler.RUINOUS_DAMPEN_RANGED;
+            default: throw new Error("Invalid combat type: " + type);
         }
     }
 
@@ -273,6 +379,25 @@ export class PrayerHandler {
             case PrayerHandler.RETRIBUTION:
             case PrayerHandler.REDEMPTION:
             case PrayerHandler.SMITE:
+                PrayerHandler.resetPrayersC(character, PrayerHandler.OVERHEAD_PRAYERS, prayerId);
+                break;
+            case PrayerHandler.RUINOUS_ANCIENT_STRENGTH:
+            case PrayerHandler.RUINOUS_ANCIENT_SIGHT:
+            case PrayerHandler.RUINOUS_ANCIENT_WILL:
+            case PrayerHandler.RUINOUS_TRINITAS:
+            case PrayerHandler.RUINOUS_DECIMATE:
+            case PrayerHandler.RUINOUS_ANNIHILATE:
+            case PrayerHandler.RUINOUS_VAPORISE:
+            case PrayerHandler.RUINOUS_INTENSIFY:
+                PrayerHandler.resetPrayersC(character, PrayerHandler.RUINOUS_OFFENSIVE_PRAYERS, prayerId);
+                break;
+            case PrayerHandler.RUINOUS_DAMPEN_MAGIC:
+            case PrayerHandler.RUINOUS_DAMPEN_RANGED:
+            case PrayerHandler.RUINOUS_DAMPEN_MELEE:
+            case PrayerHandler.RUINOUS_PURGE:
+            case PrayerHandler.RUINOUS_REBUKE:
+            case PrayerHandler.RUINOUS_VINDICATION:
+            case PrayerHandler.RUINOUS_WRATH:
                 PrayerHandler.resetPrayersC(character, PrayerHandler.OVERHEAD_PRAYERS, prayerId);
                 break;
         }
@@ -375,7 +500,7 @@ export class PrayerHandler {
             }
             return false;
         }
-        if (prayer === PrayerData.PROTECT_ITEM) {
+        if (prayer === PrayerData.PROTECT_ITEM || prayer === PrayerData.RUINOUS_PROTECT_ITEM) {
             if (player.isSkulled() && player.getSkullType() === SkullType.RED_SKULL) {
                 if (msg) {
                     player.getPacketSender().sendVarbit(prayer.configId, 0);
@@ -386,7 +511,8 @@ export class PrayerHandler {
         }
         if (!player.getCombat().getPrayerBlockTimer().finished()) {
             if (prayer == PrayerData.PROTECT_FROM_MELEE || prayer == PrayerData.PROTECT_FROM_MISSILES
-                || prayer == PrayerData.PROTECT_FROM_MAGIC) {
+                || prayer == PrayerData.PROTECT_FROM_MAGIC || prayer == PrayerData.RUINOUS_DAMPEN_MELEE
+                || prayer == PrayerData.RUINOUS_DAMPEN_RANGED || prayer == PrayerData.RUINOUS_DAMPEN_MAGIC) {
                 if (msg) {
                     player.getPacketSender().sendVarbit(prayer.configId, 0);
                     player.sendMessage("You have been disabled and can no longer use protection prayers.");
@@ -486,6 +612,14 @@ export class PrayerHandler {
         if (prayers[PrayerHandler.REDEMPTION]) {
             return 5;
         }
+        // Ruinous Powers: the dampen prayers use the protection icons; the rest the nearest
+        // standard overhead (the cache's own head-icon indices are not exposed here).
+        if (prayers[PrayerHandler.RUINOUS_DAMPEN_MELEE]) return 0;
+        if (prayers[PrayerHandler.RUINOUS_DAMPEN_RANGED]) return 1;
+        if (prayers[PrayerHandler.RUINOUS_DAMPEN_MAGIC]) return 2;
+        if (prayers[PrayerHandler.RUINOUS_WRATH] || prayers[PrayerHandler.RUINOUS_REBUKE]) return 3;
+        if (prayers[PrayerHandler.RUINOUS_PURGE]) return 4;
+        if (prayers[PrayerHandler.RUINOUS_VINDICATION]) return 5;
         return -1;
     }
 
@@ -635,6 +769,32 @@ export class PrayerData {
     public static readonly AUGURY = new PrayerData (77, 24, 28007, 5465);
     // Wiki: Zeal. Drain 40 points a minute, as Piety (drain effect 24). Varbit prayer_zeal; no button of its own.
     public static readonly ZEAL = new PrayerData (84, 24, -1, 16577);
+    // Ruinous Powers (docs/ruinous-powers.md): level, drain effect and varbit from the Wiki table
+    // and client VarbitID; the names and effects are the game's own obj params 1752/1754.
+    public static readonly RUINOUS_REJUVENATION = new PrayerData(60, 4, -1, 14840);
+    public static readonly RUINOUS_ANCIENT_STRENGTH = new PrayerData(61, 18, -1, 14829);
+    public static readonly RUINOUS_ANCIENT_SIGHT = new PrayerData(62, 18, -1, 14830);
+    public static readonly RUINOUS_ANCIENT_WILL = new PrayerData(63, 18, -1, 14831);
+    public static readonly RUINOUS_PROTECT_ITEM = new PrayerData(65, 18, -1, 14966);
+    public static readonly RUINOUS_GRACE = new PrayerData(66, 1, -1, 14841);
+    public static readonly RUINOUS_DAMPEN_MAGIC = new PrayerData(67, 14, -1, 14964, [2]);
+    public static readonly RUINOUS_DAMPEN_RANGED = new PrayerData(69, 14, -1, 14963, [1]);
+    public static readonly RUINOUS_DAMPEN_MELEE = new PrayerData(71, 14, -1, 14962, [0]);
+    public static readonly RUINOUS_TRINITAS = new PrayerData(72, 22, -1, 14832);
+    public static readonly RUINOUS_BERSERKER = new PrayerData(74, 2, -1, 14844);
+    public static readonly RUINOUS_PURGE = new PrayerData(75, 18, -1, 14839, [4]);
+    public static readonly RUINOUS_METABOLISE = new PrayerData(77, 12, -1, 14843);
+    public static readonly RUINOUS_REBUKE = new PrayerData(78, 12, -1, 14850, [3]);
+    public static readonly RUINOUS_VINDICATION = new PrayerData(80, 9, -1, 14851, [5]);
+    public static readonly RUINOUS_DECIMATE = new PrayerData(82, 28, -1, 14833);
+    public static readonly RUINOUS_ANNIHILATE = new PrayerData(84, 28, -1, 14834);
+    public static readonly RUINOUS_VAPORISE = new PrayerData(86, 28, -1, 14835);
+    public static readonly RUINOUS_FUMUS_VOW = new PrayerData(87, 14, -1, 14845);
+    public static readonly RUINOUS_UMBRA_VOW = new PrayerData(88, 14, -1, 14847);
+    public static readonly RUINOUS_CRUOR_VOW = new PrayerData(89, 14, -1, 14846);
+    public static readonly RUINOUS_GLACIES_VOW = new PrayerData(90, 14, -1, 14848);
+    public static readonly RUINOUS_WRATH = new PrayerData(91, 3, -1, 14842, [3]);
+    public static readonly RUINOUS_INTENSIFY = new PrayerData(92, 28, -1, 14965);
 
     /**
        * Contains the PrayerData with their corresponding prayerId.
@@ -724,6 +884,30 @@ export class PrayerData {
         yield PrayerData.RIGOUR
         yield PrayerData.AUGURY
         yield PrayerData.ZEAL
+        yield PrayerData.RUINOUS_REJUVENATION
+        yield PrayerData.RUINOUS_ANCIENT_STRENGTH
+        yield PrayerData.RUINOUS_ANCIENT_SIGHT
+        yield PrayerData.RUINOUS_ANCIENT_WILL
+        yield PrayerData.RUINOUS_PROTECT_ITEM
+        yield PrayerData.RUINOUS_GRACE
+        yield PrayerData.RUINOUS_DAMPEN_MAGIC
+        yield PrayerData.RUINOUS_DAMPEN_RANGED
+        yield PrayerData.RUINOUS_DAMPEN_MELEE
+        yield PrayerData.RUINOUS_TRINITAS
+        yield PrayerData.RUINOUS_BERSERKER
+        yield PrayerData.RUINOUS_PURGE
+        yield PrayerData.RUINOUS_METABOLISE
+        yield PrayerData.RUINOUS_REBUKE
+        yield PrayerData.RUINOUS_VINDICATION
+        yield PrayerData.RUINOUS_DECIMATE
+        yield PrayerData.RUINOUS_ANNIHILATE
+        yield PrayerData.RUINOUS_VAPORISE
+        yield PrayerData.RUINOUS_FUMUS_VOW
+        yield PrayerData.RUINOUS_UMBRA_VOW
+        yield PrayerData.RUINOUS_CRUOR_VOW
+        yield PrayerData.RUINOUS_GLACIES_VOW
+        yield PrayerData.RUINOUS_WRATH
+        yield PrayerData.RUINOUS_INTENSIFY
       }
 
     public static initializeMaps(): void {

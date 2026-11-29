@@ -139,6 +139,11 @@
     "berserker": { "league": 4, "key": "berserker", "damagePerMissingHitpoint": 0.004 },
     "undyingRetribution": {
       "league": 4, "key": "undying-retribution",
+      "messages": {
+        "used": "<col=FE206A>Your Undying Retribution saves you. It cannot save you again for 3 minutes.",
+        "ready": "<col=FE206A>Undying Retribution is ready to save you again.",
+        "_source": "ours: no chat line exists in the captures; the trigger and recharge need to be visible."
+      },
       "radius": 3, "npcDamagePerPrayerLevel": 2, "playerDamagePerPrayerLevel": 0.5, "cooldownMs": 180000, "graphic": 437,
       "_recoilImmuneExceptions": "Wiki: it still works on these though they are immune to recoil damage (Nex, the Hespori, Vorkath and every Wilderness boss).",
       "recoilImmuneExceptions": ["Nex", "Hespori", "Vorkath", "Callisto", "Artio", "Vet'ion", "Calvar'ion", "Venenatis", "Spindel", "Scorpia", "Chaos Elemental", "Chaos Fanatic", "Crazy archaeologist", "King Black Dragon"]
@@ -452,6 +457,18 @@
     "minion": {
       "league": 6, "key": "minion",
       "_data": "plugins/modes/data/league-minion.json: the Wiki's numbers and Zamorak items, each style's recorded looks (leaguerelics/Minion.LeagueRelics.js)."
+    },
+    "ruinousPowers": {
+      "_comment": "The Ruinous powers item (28775, and the Deadman 33010): Change Prayerbook swaps the tab between the standard and Ruinous books by varbit 14826. The prayers themselves are core (PrayerHandler.RUINOUS_*).",
+      "league": 4,
+      "key": "ruinous-powers",
+      "item": "Ruinous powers",
+      "options": { "change": "Change Prayerbook" },
+      "messages": {
+        "notRelic": { "text": "Only a Trailblazer Reloaded character with the Ruinous Powers relic can use this book.", "source": "ours" },
+        "changedToRuinous": { "text": "<col=ff9040>Ruinous Powers</col> prayers are now available.", "source": "ours" },
+        "changedToStandard": { "text": "You switch back to the standard prayer book.", "source": "ours" }
+      }
     },
     "arcaneGrimoire": {
       "item": "Arcane grimoire",

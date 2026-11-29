@@ -161,6 +161,8 @@ function drainPrayer(player) {
 function attachCrossings(api) {
   const { crossings } = Common.data;
   const ropes = crossings.saradominRopes.map((rope) => rope.id);
+  // A tied rope survives a relog: Dungeon.GodWars.syncOnLogin replays these varbits.
+  for (const rope of crossings.saradominRopes) api.persistAttribute(Common.ropeAttribute(rope.varbit), false);
   api.onObjectFirstClick(crossings.bandosDoor.id, bangGong);
   api.onObjectFirstClick(crossings.armadylPillar.id, grapple);
   api.onObjectFirstClick(ropes, tieRope);

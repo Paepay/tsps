@@ -309,7 +309,10 @@ function mayEat(player, itemId, food) {
 function startTimers(player, food, bite) {
   const timers = player.getTimers();
   timers.extendOrRegister(core.TimerKey.FOOD, eatDelay(food, bite));
-  player.getCombat().delayAttack(food.combo ? COMBO_ATTACK_DELAY : ATTACK_DELAY);
+  // Ruinous Metabolise shaves a tick off the attack delay after eating (Wiki: Metabolise).
+  const baseDelay = food.combo ? COMBO_ATTACK_DELAY : ATTACK_DELAY;
+  const metabolise = core.PrayerHandler.isActivated(player, core.PrayerHandler.RUINOUS_METABOLISE);
+  player.getCombat().delayAttack(metabolise ? Math.max(1, baseDelay - 1) : baseDelay);
   if (food.combo) {
     timers.registers(core.TimerKey.KARAMBWAN, COMBO_DELAY);
     timers.registers(core.TimerKey.POTION, COMBO_DELAY);

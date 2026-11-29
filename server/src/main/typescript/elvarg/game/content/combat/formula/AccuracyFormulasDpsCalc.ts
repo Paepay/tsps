@@ -123,6 +123,14 @@ export class AccuracyFormulasDpsCalc {
             return 120;
         } else if (PrayerHandler.isActivated(player, PrayerHandler.ZEAL)) {
             return 125; // Wiki: Zeal
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_INTENSIFY)) {
+            return 150; // Wiki: Intensify +50% accuracy in all styles
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_DECIMATE)) {
+            return 130; // Wiki: Decimate +30% Attack
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANCIENT_STRENGTH)) {
+            return 120; // Wiki: Ancient Strength +20%
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_TRINITAS)) {
+            return 115; // Wiki: Trinitas +15%
         }
         return 100;
     }
@@ -186,6 +194,14 @@ export class AccuracyFormulasDpsCalc {
             return PrayerHandler.deadeyeActive(player) ? 118 : 115; // Wiki: Deadeye
         } else if (PrayerHandler.isActivated(player, PrayerHandler.RIGOUR)) {
             return 120;
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_INTENSIFY)) {
+            return 150; // Wiki: Intensify
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANNIHILATE)) {
+            return 130; // Wiki: Annihilate +30% Ranged Attack
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANCIENT_SIGHT)) {
+            return 120; // Wiki: Ancient Sight +20%
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_TRINITAS)) {
+            return 115; // Wiki: Trinitas +15%
         }
         return 100;
     }
@@ -199,6 +215,14 @@ export class AccuracyFormulasDpsCalc {
             return PrayerHandler.mysticVigourActive(player) ? 118 : 115; // Wiki: Mystic Vigour
         } else if (PrayerHandler.isActivated(player, PrayerHandler.AUGURY)) {
             return 125;
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_INTENSIFY)) {
+            return 150; // Wiki: Intensify
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_VAPORISE)) {
+            return 130; // Wiki: Vaporise +30% Magic Attack
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_ANCIENT_WILL)) {
+            return 120; // Wiki: Ancient Will +20%
+        } else if (PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_TRINITAS)) {
+            return 115; // Wiki: Trinitas +15%
         }
         return 100;
     }

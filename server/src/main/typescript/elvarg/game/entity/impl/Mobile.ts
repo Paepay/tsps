@@ -744,7 +744,7 @@ export abstract class Mobile extends Entity {
     }
 
     getPrayerActive(): boolean[] {
-        return this.prayerActive ??= new Array<boolean>(30);
+        return this.prayerActive ??= new Array<boolean>(60);
     }
     setPrayerActives(prayerActive: boolean[]): Mobile {
         this.prayerActive = prayerActive;

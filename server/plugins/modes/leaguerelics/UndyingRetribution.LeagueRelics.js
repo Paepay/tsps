@@ -16,14 +16,50 @@ const Common = require("./Common.LeagueRelics");
 
 /** When the relic may fire again (ms since the epoch); 0 when it may. */
 const READY_AT_ATTRIBUTE = "league:undying-retribution-ready-at";
+const TICK_MS = 600;
 
 let api;
 let core;
 let effect;
 let exceptions;
 
+/** The pending "ready" task, per player. */
+const readyTasks = new WeakMap();
+
 function active(player) {
   return Common.effectActive(player, effect);
+}
+
+function readyAt(player) {
+  return Number(player.getAttribute(READY_AT_ATTRIBUTE)) || 0;
+}
+
+function text(key) {
+  return effect.messages[key];
+}
+
+function scheduleReady(player) {
+  readyTasks.get(player)?.stop?.();
+  const ticks = Math.max(1, Math.ceil((readyAt(player) - Date.now()) / TICK_MS));
+  const task = new core.CountdownTask(player, ticks, () => {
+    readyTasks.delete(player);
+    if (readyAt(player) > Date.now()) return;
+    player.setAttribute(READY_AT_ATTRIBUTE, 0);
+    player.sendMessage(text("ready"));
+  });
+  readyTasks.set(player, task);
+  core.TaskManager.submit(task);
+}
+
+/** A login during the cooldown arms the "ready" message; one after it lands says so at once. */
+function login({ player }) {
+  if (!active(player)) return;
+  const ready = readyAt(player);
+  if (ready > Date.now()) scheduleReady(player);
+  else if (ready > 0) {
+    player.setAttribute(READY_AT_ATTRIBUTE, 0);
+    player.sendMessage(text("ready"));
+  }
 }
 
 function exceptionNames() {
@@ -80,12 +116,17 @@ function beforeDeath(event) {
   const prayer = skills.getMaxLevel(Skill.PRAYER);
   for (const victim of enemiesAround(player)) strike(player, victim, prayer);
   player.setAttribute(READY_AT_ATTRIBUTE, now + effect.cooldownMs);
+  player.sendMessage(text("used"));
+  scheduleReady(player);
   api.emitCustomEvent("league:relic-triggered", { player, relic: effect.key });
 }
 
 /** A real death (the player defeated, after every before-death hook let it go ahead) ends the cooldown (Wiki). */
 function defeated({ victim }) {
-  if (Number(victim?.getAttribute?.(READY_AT_ATTRIBUTE)) > 0) victim.setAttribute(READY_AT_ATTRIBUTE, 0);
+  if (!(Number(victim?.getAttribute?.(READY_AT_ATTRIBUTE)) > 0)) return;
+  readyTasks.get(victim)?.stop?.();
+  readyTasks.delete(victim);
+  victim.setAttribute(READY_AT_ATTRIBUTE, 0);
 }
 
 module.exports = function attach(pluginApi) {
@@ -95,4 +136,7 @@ module.exports = function attach(pluginApi) {
   api.persistAttribute(READY_AT_ATTRIBUTE, 0);
   api.onPlayerBeforeDeath(beforeDeath);
   api.onPlayerDefeated(defeated);
+  api.onCustomEvent("league:login", login);
 };
+
+module.exports.READY_AT_ATTRIBUTE = READY_AT_ATTRIBUTE;
