@@ -127,6 +127,8 @@ module.exports = function registerMonkeyMadnessIIQuest(api) {
   } = api.core;
   const { registerQuest, startTranscript } = require("../QuestRuntime");
   const ZooknockReclaims = require("../monkeymadnessii/ZooknockReclaims.MonkeyMadnessII");
+  const SideVarps = require("../monkeymadnessii/SideVarps.MonkeyMadnessII");
+  const KrukEntrance = require("../monkeymadnessii/Entrance.MonkeyMadnessII");
 
   // ==========================================================================
   // Ids and constants
@@ -142,14 +144,6 @@ module.exports = function registerMonkeyMadnessIIQuest(api) {
   const POST_QUEST_CHAR = "after-completing-monkey-madness-ii";
 
   const VARBIT_MM2_PROGRESS = 5027; // varp 1339, bits 0-8; completes at 195
-  const VARBIT_READ_NOTE = 5028; // mm2_read_note: 1 once the scrawled note is read
-  const VARBIT_ANTIAS_CLUE = 5030; // mm2_antias_clue: 1 shows the upper tree branch
-  const VARBIT_TRACKING_KRUK = 5033; // mm2_tracking_kruk: 1 reveals the trapdoor
-  const VARBIT_NIEVE_AT_TREE = 5038; // mm2_nieve_at_tree: 1 shows Nieve 7108
-  const VARBIT_LE_SMITH_POS = 5040; // mm2_le_smith_pos: 1-4 show Le Smith 6806
-  const VARBIT_FOUND_HANDKERCHIEF = 5039; // 1 tree branch, 2 found
-  const VARBIT_KOB_CHALLENGE = 5067; // 1 hides the non-combat Kob (1452)
-  const VARBIT_KEEF_CHALLENGE = 5066; // 1 hides the non-combat Keef (1451)
 
   const STAGE_STARTED = 5;
   const STAGE_HANDKERCHIEF = 10;
@@ -578,16 +572,7 @@ module.exports = function registerMonkeyMadnessIIQuest(api) {
 
   /** mm2_progress drives this quest's NPC/loc transforms; keep the sibling varbits in step. */
   function syncSideVarps(player) {
-    const stage = stageOf(player);
-    const sender = player.getPacketSender();
-    sender.sendVarbit(VARBIT_NIEVE_AT_TREE, stage >= STAGE_KING_TOLD_2 && stage < STAGE_COMPLETE ? 1 : 0);
-    sender.sendVarbit(VARBIT_LE_SMITH_POS, stage >= STAGE_SMITH_HUNT && stage < STAGE_COMPLETE ? 1 : 0);
-    sender.sendVarbit(VARBIT_KOB_CHALLENGE, stage === STAGE_KOB_CHALLENGE ? 1 : 0);
-    sender.sendVarbit(VARBIT_KEEF_CHALLENGE, stage === STAGE_KEEF_CHALLENGE ? 1 : 0);
-    sender.sendVarbit(VARBIT_FOUND_HANDKERCHIEF, stage >= STAGE_HANDKERCHIEF ? 2 : stage >= STAGE_STARTED ? 1 : 0);
-    sender.sendVarbit(VARBIT_ANTIAS_CLUE, stage >= STAGE_ANITA ? 1 : 0);
-    sender.sendVarbit(VARBIT_TRACKING_KRUK, stage >= STAGE_ARCHER_ASKED ? 1 : 0);
-    sender.sendVarbit(VARBIT_READ_NOTE, stage >= STAGE_DECRYPTED ? 1 : 0);
+    SideVarps.send(player, stageOf(player));
   }
 
   function play(player, npcId, variant, select) {
@@ -1518,7 +1503,11 @@ module.exports = function registerMonkeyMadnessIIQuest(api) {
   function handleJungleGrass(player) {
     const stage = stageOf(player);
     // After the quest the destroyed laboratory is the maniacal-monkey hunter area; the entrance stays open.
-    if (stage === STAGE_ARCHER_ASKED || stage === STAGE_GARKOR_LAB || stage >= STAGE_COMPLETE) {
+    if (stage >= STAGE_COMPLETE) {
+      KrukEntrance.enter(api, player);
+      return;
+    }
+    if (stage === STAGE_ARCHER_ASKED || stage === STAGE_GARKOR_LAB) {
       if (stage === STAGE_GARKOR_LAB && !equippedKrukGreegree(player)) {
         player.sendMessage("You need to wear the Kruk monkey greegree to enter the dungeon.");
         return;
