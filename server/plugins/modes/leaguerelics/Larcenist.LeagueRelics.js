@@ -20,7 +20,9 @@ function active(player) {
 function pickpocketTarget(request) {
   if (!request.target || !active(request.player)) return;
   request.alwaysSucceeds = true;
-  request.pouchLimit *= effect.pouchLimitMultiplier;
+  // Accumulate, don't scale `pouchLimit`: the diary's flat limit and this multiplier compose
+  // afterwards in Pickpocket.Thieving, so handler order cannot swallow the multiplication.
+  request.pouchLimitMultiplier = (request.pouchLimitMultiplier ?? 1) * effect.pouchLimitMultiplier;
 }
 
 function loot(request) {

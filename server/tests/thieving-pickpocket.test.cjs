@@ -503,7 +503,7 @@ test("content's pouch limit lifts the 28-pouch block, and its chance bonus scale
  * One click's whole auto-repeat chain: "thieving:done" asks for another go each attempt, as the
  * Trickster relic and the Trickster global event do. Returns the attempt lines it made.
  */
-function chain(t, ticks, { name = 'Man', who = player({ level: 99 }), multiplyPouchLimit = 1 } = {}) {
+function chain(t, ticks, { name = 'Man', who = player({ level: 99 }), multiplyPouchLimit = 1, pouchLimit } = {}) {
     const original = Math.random;
     Math.random = () => 0;
     t.after(() => { Math.random = original; repeatAgain = false; pickpocketTargetAnswer = null; });
@@ -514,7 +514,8 @@ function chain(t, ticks, { name = 'Man', who = player({ level: 99 }), multiplyPo
     repeatAgain = true;
     pickpocketTargetAnswer = (request) => {
         request.alwaysSucceeds = true;
-        request.pouchLimit *= multiplyPouchLimit;
+        if (pouchLimit) request.pouchLimit = pouchLimit;
+        request.pouchLimitMultiplier *= multiplyPouchLimit;
     };
     const target = npc();
     who.interacting = target;
@@ -532,6 +533,51 @@ test('the auto-repeat stops at the pouch limit, and Trickster raises that stop f
     const tripled = chain(t, 240, { multiplyPouchLimit: 3 });
     assert.equal(tripled.attempts, 84, 'the tripled limit is the intended cap (Wiki: Trickster)');
     assert.equal(tripled.pouch, 84);
+
+    // The Ardougne elite diary's 140 is a flat limit; the relic's x3 multiplies it (issue #260).
+    const elite = chain(t, 1000, { pouchLimit: 140, multiplyPouchLimit: 3 });
+    assert.equal(elite.attempts, 420, '140 x 3: the diary and Trickster compose to 420');
+    assert.equal(elite.pouch, 420);
+});
+
+test('the diary limit and a relic multiplier give 420 in either handler order (issue #260)', (t) => {
+    // The real Ardougne Diary handler, with content answering its completion question.
+    const Pickpocketing = require('../plugins/items/diaryrewards/Pickpocketing.DiaryRewards');
+    Pickpocketing({
+        emitCustomEvent: (name, query) => {
+            if (name === 'diary:is-complete' && query.diary === 'ardougne' && query.tier === 'elite') query.complete = true;
+        },
+        onCustomEvent: () => {},
+    });
+    const diary = Pickpocketing._test.pickpocketTarget;
+    // What the Trickster, Larcenist and Dodgy Deals handlers now do: accumulate, never scale the flat limit.
+    const trickster = (request) => {
+        request.alwaysSucceeds = true;
+        request.pouchLimitMultiplier = (request.pouchLimitMultiplier ?? 1) * 3;
+    };
+    const marketNpc = () => ({ ...npc(), getLocation: () => ({ getX: () => 2655, getY: () => 3302 }) });
+    const run = (handlers, inventory = {}) => {
+        pickpocketTargetAnswer = (request) => { for (const handler of handlers) handler(request); };
+        const who = player({ level: 1, inventory });
+        log.length = 0;
+        submitted.length = 0;
+        Thieving._test.pickpocket({ player: who, npc: marketNpc(), npcId: 0, definition: { getName: () => 'Man' } });
+        return { budget: submitted[0]?.event?.repeatBudget, click: [...log] };
+    };
+    t.after(() => { pickpocketTargetAnswer = null; });
+
+    assert.equal(run([diary]).budget, 140, 'the diary alone: its elite flat limit');
+    assert.equal(run([trickster]).budget, 84, 'Trickster alone: 28 x 3');
+    assert.equal(run([diary, trickster]).budget, 420, 'diary then relic: 140 x 3');
+    assert.equal(run([trickster, diary]).budget, 420, 'relic then diary: still 140 x 3, not max(84, 140)');
+
+    // The full-pouch check uses the same composed limit.
+    assert.deepEqual(run([diary, trickster], { [I.COIN_POUCH]: 419 }).click,
+        ["spam: You attempt to pick the man's pocket."], '419 pouches are below 420');
+    assert.deepEqual(run([diary, trickster], { [I.COIN_POUCH]: 420 }).click,
+        ['You need to empty your coin pouches before you can continue pickpocketing.'], '420 fills the composed cap');
+    assert.deepEqual(run([trickster, diary], { [I.COIN_POUCH]: 420 }).click,
+        ['You need to empty your coin pouches before you can continue pickpocketing.'], 'the same in the other order');
 });
 
 test('a target with no coin pouch has one inventory of attempts instead of looping until loot stops fitting', (t) => {

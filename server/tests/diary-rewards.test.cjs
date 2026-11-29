@@ -244,7 +244,7 @@ test("Explorer's ring 2 Check also lists its cabbage patch teleports", () => {
 /** What the pickpocket asks content ("thieving:pickpocket-target") before its limit and chance are used. */
 function pickpocketRequest(x, y) {
   const npc = { getLocation: () => ({ getX: () => x, getY: () => y }) };
-  const request = { player: player(), npc, pouchLimit: 28, chanceBonus: 0 };
+  const request = { player: player(), npc, pouchLimit: 28, pouchLimitMultiplier: 1, chanceBonus: 0 };
   events.get("thieving:pickpocket-target")(request);
   return request;
 }
@@ -281,7 +281,9 @@ test("the Hard Ardougne Diary: 84 coin pouches and +10% success anywhere, not 20
 
 test("the Elite Ardougne Diary: 140 coin pouches (Wiki)", () => {
   COMPLETE_TIERS("easy", "medium", "hard", "elite");
-  assert.equal(pickpocketRequest(...FALADOR).pouchLimit, 140);
+  const request = pickpocketRequest(...FALADOR);
+  assert.deepEqual([request.pouchLimit, request.pouchLimitMultiplier], [140, 1],
+    "the diary owns the flat limit; a relic multiplier composes later in Pickpocket.Thieving");
 });
 
 test("the Ardougne bonus adds to content's own chance bonus and never lowers a larger pouch limit", () => {

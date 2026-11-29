@@ -202,8 +202,9 @@ test("Endless Harvest: twice the ore, log or fish, banked, with the second resou
 test("Trickster: sure thieving, agility, hunter and firemaking, tripled pouches, doubled noted loot, a repeat, nine logs", () => {
   const who = cases(TRICKSTER);
   const target = { name: "Man", low: 50, high: 240, xp: 8 };
-  const picked = emit("thieving:pickpocket-target", { player: who.relic, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28 });
-  assert.deepEqual([picked.alwaysSucceeds, picked.pouchLimit, picked.target], [true, 84, target]);
+  const picked = emit("thieving:pickpocket-target", { player: who.relic, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28, pouchLimitMultiplier: 1 });
+  assert.deepEqual([picked.alwaysSucceeds, picked.pouchLimitMultiplier, picked.pouchLimit, picked.target], [true, 3, 28, target],
+    "the relic accumulates x3; Pickpocket.Thieving composes 28 x 3 = 84");
   const notedLogs = core.ItemDefinition.forId(I.LOGS).getNoteId();
   const unnotable = I.ECHO_HARPOON;
   assert.equal(core.ItemDefinition.forId(unnotable).getNoteId(), -1, "the stand-in neither notes nor stacks");
@@ -226,8 +227,8 @@ test("Trickster: sure thieving, agility, hunter and firemaking, tripled pouches,
   assert.equal(emit("firemaking:light-roll", { player: who.relic, success: false }).success, true);
   assert.equal(emit("firemaking:logs-per-action", { player: who.relic, logId: I.LOGS, amount: 1 }).amount, 9);
   for (const player of others(who)) {
-    const usual = emit("thieving:pickpocket-target", { player, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28 });
-    assert.deepEqual([usual.alwaysSucceeds, usual.pouchLimit], [false, 28], `${player.getUsername()} as usual`);
+    const usual = emit("thieving:pickpocket-target", { player, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28, pouchLimitMultiplier: 1 });
+    assert.deepEqual([usual.alwaysSucceeds, usual.pouchLimitMultiplier, usual.pouchLimit], [false, 1, 28], `${player.getUsername()} as usual`);
     assert.deepEqual(emit("thieving:loot", { player, npc: null, target: "Man", loot: [{ id: I.LOGS, amount: 3 }] }).loot, [{ id: I.LOGS, amount: 3 }]);
     assert.equal(emit("thieving:done", { player, kind: "pickpocket", npc: null, succeeded: true, again: false }).again, false);
     assert.equal(emit("agility:roll", { player, objectId: 1, success: false }).success, false);
@@ -501,8 +502,9 @@ test("Dodgy Deals: sure thieving, loot noted and multiplied by the crowd of the 
   // The repeat hook distinguishes Scimitar Stall from ordinary stalls.
   const stall = { getDefinition: () => ({ getName: () => "Baker's stall" }) };
   const target = { name: "Man", low: 50, high: 240, xp: 8 };
-  const picked = emit("thieving:pickpocket-target", { player: who.relic, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28 });
-  assert.deepEqual([picked.alwaysSucceeds, picked.pouchLimit], [true, 84]);
+  const picked = emit("thieving:pickpocket-target", { player: who.relic, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28, pouchLimitMultiplier: 1 });
+  assert.deepEqual([picked.alwaysSucceeds, picked.pouchLimitMultiplier, picked.pouchLimit], [true, 3, 28],
+    "the relic accumulates x3; Pickpocket.Thieving composes 28 x 3 = 84");
   const man = npc(3106, "Man", 3201, 3200);
   who.relic.getLocalNpcs().push(man, npc(3107, "Man", 3204, 3203), npc(3108, "Man", 3203, 3197), npc(3106, "Man", 3190, 3200),
     npc(3110, "Woman", 3201, 3201), npc(3106, "Man", 3202, 3202, 0));
@@ -519,8 +521,8 @@ test("Dodgy Deals: sure thieving, loot noted and multiplied by the crowd of the 
   assert.equal(emit("thieving:done", { player: who.relic, kind: "stall", object: stall, succeeded: true, again: false }).again, true);
   assert.equal(emit("thieving:deplete-stall", { player: who.relic, object: stall, handled: false }).handled, true);
   for (const player of others(who)) {
-    const usual = emit("thieving:pickpocket-target", { player, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28 });
-    assert.deepEqual([usual.alwaysSucceeds, usual.pouchLimit], [false, 28], `${player.getUsername()} as usual`);
+    const usual = emit("thieving:pickpocket-target", { player, target, unconscious: false, alwaysSucceeds: false, pouchLimit: 28, pouchLimitMultiplier: 1 });
+    assert.deepEqual([usual.alwaysSucceeds, usual.pouchLimitMultiplier, usual.pouchLimit], [false, 1, 28], `${player.getUsername()} as usual`);
     assert.deepEqual(emit("thieving:loot", { player, npc: man, target: "Man", loot: [{ id: I.LOGS, amount: 2 }] }).loot, [{ id: I.LOGS, amount: 2 }]);
     assert.equal(emit("thieving:done", { player, kind: "stall", object: stall, succeeded: true, again: false }).again, false);
     assert.equal(emit("thieving:deplete-stall", { player, object: stall, handled: false }).handled, false);

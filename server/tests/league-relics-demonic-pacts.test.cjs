@@ -598,8 +598,9 @@ test("Nature's Accord: no Farming level to plant, make a seedling or a scarecrow
 
 test("Larcenist: sure pickpockets, ten times the pouches, loot noted and tenfold, repeats, stalls that stay stocked", () => {
   const who = cases(LARCENIST);
-  const target = emit("thieving:pickpocket-target", { player: who.relic, target: {}, alwaysSucceeds: false, pouchLimit: 28 });
-  assert.deepEqual([target.alwaysSucceeds, target.pouchLimit], [true, 280]);
+  const target = emit("thieving:pickpocket-target", { player: who.relic, target: {}, alwaysSucceeds: false, pouchLimit: 28, pouchLimitMultiplier: 1 });
+  assert.deepEqual([target.alwaysSucceeds, target.pouchLimitMultiplier, target.pouchLimit], [true, 10, 28],
+    "the relic accumulates x10; Pickpocket.Thieving composes 28 x 10 = 280");
   const loot = emit("thieving:loot", { player: who.relic, loot: [{ id: I.LOGS, amount: 1 }] });
   assert.deepEqual(loot.loot, [{ id: Common.noted(I.LOGS), amount: 10 }]);
   assert.equal(emit("thieving:done", { player: who.relic, kind: "stall", again: false }).again, true);
@@ -607,7 +608,8 @@ test("Larcenist: sure pickpockets, ten times the pouches, loot noted and tenfold
   assert.equal(emit("thieving:stall-reward", { player: who.relic, stall: "Crafting stall", itemId: I.LOGS, amount: 1, handled: false }).handled, true);
   assert.deepEqual([who.relic.getInventory().getAmount(I.LOGS), who.relic.getInventory().getAmount(Common.noted(I.LOGS))], [0, 10]);
   for (const player of others(who)) {
-    assert.equal(emit("thieving:pickpocket-target", { player, target: {}, alwaysSucceeds: false, pouchLimit: 28 }).pouchLimit, 28);
+    const usual = emit("thieving:pickpocket-target", { player, target: {}, alwaysSucceeds: false, pouchLimit: 28, pouchLimitMultiplier: 1 });
+    assert.deepEqual([usual.pouchLimitMultiplier, usual.pouchLimit], [1, 28]);
     assert.equal(emit("thieving:deplete-stall", { player, handled: false }).handled, false);
   }
 });
