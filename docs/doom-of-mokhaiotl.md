@@ -200,7 +200,7 @@ Each completed delve rolls once on the Wiki's table (weights out of 104, quantit
 
 On top of that roll:
 - **Demon tears** from delve 3: 50, plus 10 a delve, up to 100. The capture had 50 after delve 3 and 110 after delve 4.
-- **Uniques** at the delve's overall rate, equally likely among those unlocked: cloth from delve 2, Eye of Ayak from 3, treads from 4.
+- **Uniques** at the delve's overall rate, equally likely among those unlocked: cloth from delve 2, Eye of Ayak from 3, treads from 4. A league's boosted drops (`drops:chance`, source `Doom of Mokhaiotl`, leagues 4 and 6) make a listed unique that many times as likely (1/180 at delve 9+ becomes 5/180 at tier 8); Dom is not on the row and keeps its rate.
 - **Dom** from delve 6.
 - **An elite clue:** 1/75, then 1/50.
 

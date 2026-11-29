@@ -6,7 +6,9 @@
  *   delve: Q_n = Q_3 + trunc(Q_3 * M_n).
  * - Demon tears from delve 3: 50, then 10 more a delve, up to 100.
  * - Uniques from delve 2, each from the delve that unlocks it, at the delve's overall rate and
- *   equally likely among those unlocked. Dom from delve 6 on its own rate.
+ *   equally likely among those unlocked. Dom from delve 6 on its own rate. A league's boosted
+ *   drops ("drops:chance", source "Doom of Mokhaiotl") make a listed unique that many times as
+ *   likely; Dom and the ordinary table are not on the row.
  * - An elite clue: 1/75 at delves 1-2, 1/50 after.
  * Guesses: a unique comes on top of the regular roll; the moon key half is 30105.
  */
@@ -92,11 +94,19 @@ function tears(level) {
   return level < 3 ? 0 : Math.min(100, 50 + 10 * (level - 3));
 }
 
-function rollUnique(level, random) {
+/**
+ * Uniques: one overall chance by delve, equally likely among those unlocked, each `boost(id)`
+ * times as likely (a league's boosted drops). The item is drawn before the chance so the boost
+ * is asked for that item: a row naming only some uniques boosts only those, and an item the row
+ * lists once is boosted once.
+ */
+function rollUnique(level, random, boost = () => 1) {
   const rate = level > 8 ? DEEP_UNIQUE_RATE : UNIQUE_RATE[level];
-  if (!rate || !oneIn(random, rate)) return null;
+  if (!rate) return null;
   const unlocked = UNIQUES.filter(([, from]) => level >= from);
-  return unlocked[Math.floor(random() * unlocked.length)][0];
+  const id = unlocked[Math.floor(random() * unlocked.length)][0];
+  const multiplier = Number(boost(id)) || 1;
+  return random() < multiplier / rate ? id : null;
 }
 
 function rollDom(level, random) {
@@ -105,9 +115,9 @@ function rollDom(level, random) {
 }
 
 /** One delve's loot: [{ id, amount }], and whether anything unique came. */
-function roll(level, random = Math.random) {
+function roll(level, random = Math.random, boost = () => 1) {
   const items = [rollTable(level, random)];
-  const unique = rollUnique(level, random);
+  const unique = rollUnique(level, random, boost);
   if (unique) items.push({ id: unique, amount: 1 });
   const dom = rollDom(level, random);
   if (dom) items.push({ id: ITEM.DOM, amount: 1 });
@@ -132,4 +142,7 @@ function valueOf(items, ItemDefinition) {
   return total;
 }
 
-module.exports = { roll, rollTable, rollUnique, rollDom, tears, scaled, merge, valueOf, multiplier, TABLE, TABLE_WEIGHT, ITEM, UNIQUES };
+module.exports = {
+  roll, rollTable, rollUnique, rollDom, tears, scaled, merge, valueOf, multiplier,
+  TABLE, TABLE_WEIGHT, ITEM, UNIQUES, UNIQUE_RATE, DEEP_UNIQUE_RATE,
+};
