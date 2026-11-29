@@ -473,15 +473,18 @@ function depositOrBankAll({ player }) {
     });
     return true;
   }
-  const { Item, Bank } = Shared.core();
+  const { Item, Bank, ItemDefinition } = Shared.core();
   const items = privateItems(player);
   for (const entry of [...items]) {
-    const bank = player.getBank(Bank.getTabForItem(player, entry.id));
+    // A stored entry can carry a noted id (reward-chest commons); the bank holds the unnoted
+    // item, so unnote it here as a normal deposit does (#254).
+    const id = ItemDefinition.forId(entry.id).unNote();
+    const bank = player.getBank(Bank.getTabForItem(player, id));
     // Only what the bank can hold leaves the storage (the stack cap, its space), with the entry's own meta, and
     // from that entry: the rest stays stored rather than being deleted.
-    const moving = bank.getAddableAmount(new Item(entry.id, entry.amount, entry.meta ?? null));
+    const moving = bank.getAddableAmount(new Item(id, entry.amount, entry.meta ?? null));
     if (moving <= 0) continue;
-    bank.add(new Item(entry.id, moving, entry.meta ?? null), false);
+    bank.add(new Item(id, moving, entry.meta ?? null), false);
     pullFrom(items, entry.id, moving, entry);
   }
   if (items.length > 0) player.sendMessage("Not enough space in your bank.");

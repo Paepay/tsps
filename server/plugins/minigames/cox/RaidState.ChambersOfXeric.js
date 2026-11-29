@@ -225,18 +225,9 @@ class Room {
 
 /** The first room: no one goes past its passage until the leader starts the raid. */
 class EntranceRoom extends Room {
-  /** The steps back up: placed by the raid, not the cache (see Raid.build). */
-  steps = null;
-
   /** rsprox capture 843: the first room's bank chest is shut as the raid begins (Wiki too). */
   load() {
     for (const chest of this.templateObjects(Shared.OBJECT.BANK_CHEST)) Shared.replaceObject(this.map, chest, Shared.OBJECT.BANK_CHEST_SHUT);
-  }
-
-  cleanup() {
-    if (this.steps) Shared.core().ObjectManager.deregister(this.steps, true);
-    this.steps = null;
-    super.cleanup();
   }
 
   canPass(player) {
@@ -313,17 +304,9 @@ class Raid {
     this.map = CoxMap.createMap(layout, this.random);
     this.map.raid = this;
     this.rooms = this.map.rooms.map((record) => new (roomTypes.get(record.key) ?? Room)(this, record));
-    // The cache places a Steps loc only at the Olm's exit; the first room's steps (the way out,
-    // and the leader's Reload until the raid begins) are placed here, at the room's own spawn
-    // tile, so the landing code walks raiders off them (#158). Its Reload action is the cache's
-    // second Steps version, which appears nowhere in the cache map.
-    const entrance = this.rooms.find((room) => room.key === "RAID_START");
-    if (entrance?.record.bound) {
-      const { GameObject, ObjectManager } = Shared.core();
-      const face = (2 + (entrance.record.rotation ?? 0)) & 3;
-      entrance.steps = new GameObject(Shared.OBJECT.STEPS_RELOAD, entrance.record.bound.clone(), 10, face, this.map);
-      ObjectManager.register(entrance.steps, true);
-    }
+    // The first room's steps are the cache's own multi-loc 49999: varbit 5423 resolves it to
+    // 50000 ("Climb", "Reload") for the leader and 29778 ("Climb") for everyone else. A second
+    // Steps object placed on the room's bound tile blocked the only approach to it (#252).
     // The Olm's chamber isn't one of the layout's rooms; its unit registers a room for it.
     const OlmRoom = roomTypes.get("OLM");
     if (OlmRoom) {
