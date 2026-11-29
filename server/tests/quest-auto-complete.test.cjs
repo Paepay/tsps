@@ -42,7 +42,7 @@ function recordingApi(core, { template = null } = {}) {
   const hooks = {
     login: [], logout: [], custom: new Map(), canShop: [], npcDialogueVariant: [], npcDialogueCondition: [],
     objectInteraction: new Map(), itemAction: [], npcInteraction: new Map(), itemOnNpc: [], itemOnItem: [], itemOnObject: [], objectRoute: [],
-    mapSquareChange: [], objectHandlers: [], zones: [],
+    mapSquareChange: [], objectHandlers: [], zones: [], shutdown: [],
   };
   const emitted = [];
   const api = {
@@ -60,12 +60,16 @@ function recordingApi(core, { template = null } = {}) {
     onNpcDialogueVariant: (handler) => hooks.npcDialogueVariant.push(handler),
     onNpcDialogueCondition: (handler) => hooks.npcDialogueCondition.push(handler),
     onNpcInteraction: (name, actions) => hooks.npcInteraction.set(name, actions),
+    onNpcsInteraction: (names, actions) => {
+      for (const name of names) hooks.npcInteraction.set(name, actions);
+    },
     onItemOnNpc: (handler) => hooks.itemOnNpc.push(handler),
     onItemOnItem: (handler) => hooks.itemOnItem.push(handler),
     onItemOnObject: (handler) => hooks.itemOnObject.push(handler),
     onObjectRoute: (handler) => hooks.objectRoute.push(handler),
     onPlayerMapSquareChange: (handler) => hooks.mapSquareChange.push(handler),
     onPlayerLogout: (handler) => hooks.logout.push(handler),
+    onServerShutdown: (handler) => hooks.shutdown.push(handler),
     onObjectInteraction: (name, actions) => {
       if (typeof name === 'function') hooks.objectHandlers.push(name);
       else hooks.objectInteraction.set(name, actions);
@@ -171,6 +175,15 @@ test('a Quests-off world registers every definition and completes it at login', 
   const saves = [];
   const { api, hooks, emitted } = recordingApi(coreWithQuestSwitch(false, saves));
   QuestAutoComplete.register(api);
+
+  // Issue 219: the boats live in the quest module, which Quests-off loads through the
+  // definition-only proxy, so the shim must register them against the real API for real.
+  for (const npc of ['Seaman Thresnor', 'Seaman Lorris', 'Captain Tobias']) {
+    assert.equal(typeof hooks.npcInteraction.get(npc)?.Travel, 'function', npc + ' sails on a Quests-off world');
+  }
+  assert.equal(typeof hooks.npcInteraction.get('Customs officer')?.Travel, 'function',
+    'the customs officer still sails back from Karamja');
+  assert.ok(hooks.shutdown.length >= 1, 'a shutdown lands anyone mid-crossing');
 
   const registered = QuestRuntime.getRegisteredQuests();
   assert.equal(registered.length, Quests.QUESTS.length, 'every implemented quest definition is registered');
