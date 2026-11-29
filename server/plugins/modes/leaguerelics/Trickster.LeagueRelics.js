@@ -15,11 +15,16 @@ function active(player) {
   return Common.effectActive(player, effect);
 }
 
-/** The pickpocket always lands, and the pouch limit is tripled. */
+/**
+ * The pickpocket always lands, and the pouch limit is tripled. The tripling accumulates as a
+ * multiplier instead of scaling `pouchLimit` in place: the Ardougne Diary owns the flat limit
+ * (28/56/84/140) and Pickpocket.Thieving composes the two after every handler has run, so the
+ * result no longer depends on the order they registered in (140 x 3 = 420 either way).
+ */
 function pickpocketTarget(request) {
   if (!request.target || !active(request.player)) return;
   request.alwaysSucceeds = true;
-  request.pouchLimit *= effect.pouchLimitMultiplier;
+  request.pouchLimitMultiplier = (request.pouchLimitMultiplier ?? 1) * effect.pouchLimitMultiplier;
 }
 
 /** Doubled and noted (coins as a second pouch: ours; a clue, or an item that neither stacks nor notes, once). */

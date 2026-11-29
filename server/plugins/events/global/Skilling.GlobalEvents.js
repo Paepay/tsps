@@ -276,13 +276,15 @@ function pouchLimitMultiplier() {
 
 /**
  * `thieving:pickpocket-target`: every attempt lands, and the coin pouch limit is tripled, so the
- * automatic repeat stops at the Wiki's cap (28 x 3) instead of the base 28.
+ * automatic repeat stops at the Wiki's cap (28 x 3 = 84, or 140 x 3 = 420 with the Ardougne elite
+ * diary). The tripling accumulates as a multiplier rather than scaling `pouchLimit` here, so it
+ * composes with the diary's flat limit whatever order the handlers registered in;
+ * Pickpocket.Thieving applies the product.
  */
 function pickpocketTarget(request) {
   if (!request.player || !enabled(request.player, "trickster")) return;
   request.alwaysSucceeds = true;
-  const limit = Number(request.pouchLimit);
-  if (Number.isFinite(limit)) request.pouchLimit = limit * pouchLimitMultiplier();
+  request.pouchLimitMultiplier = (request.pouchLimitMultiplier ?? 1) * pouchLimitMultiplier();
 }
 
 function catchChance(request) {

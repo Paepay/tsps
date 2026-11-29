@@ -6,7 +6,9 @@
  * the next tick; the workman's recorded success takes three. A failure sends its message, and the 9-tick stun (8 without
  * pickpocketing) lands a tick later, the stun message and damage a tick after that.
  * The Ardougne Diary's +10% success and 56/84/140 coin pouches answer "thieving:pickpocket-target"
- * from plugins/items/diaryrewards/Pickpocketing.DiaryRewards.js.
+ * from plugins/items/diaryrewards/Pickpocketing.DiaryRewards.js. A relic's pouch multiplier
+ * (Trickster and Dodgy Deals x3, Larcenist x10) accumulates on the same request and is applied here
+ * once every handler has run, so the diary's flat limit and the relic compose (140 x 3 = 420).
  * The Wealthy citizen's urchin distraction and house key dry streak are WealthyCitizens.Thieving.js.
  * Not modelled: the H.A.M. camp's concussion and ejection on a failure.
  *
@@ -562,8 +564,13 @@ function pickpocket(event) {
   const { player, npc } = event;
   const npcName = event.definition.getName();
   const request = { ...event, target: targetFor(npcName, event.npcId), unconscious: false, alwaysSucceeds: false, pouchLimit: MAX_COIN_POUCHES,
-    chanceBonus: 0, painless: false };
+    pouchLimitMultiplier: 1, chanceBonus: 0, painless: false };
   pluginApi.emitCustomEvent("thieving:pickpocket-target", request);
+  // The diary raises the flat limit (28 -> 56/84/140) and a relic multiplies it (Trickster and
+  // Dodgy Deals x3, Larcenist x10). Composing here, once every handler has run, makes the result
+  // independent of the order they registered in: the Ardougne elite diary with Trickster is
+  // 140 x 3 = 420, never the 140 a Math.max over an already-tripled 84 would leave.
+  request.pouchLimit = Math.round(request.pouchLimit * (request.pouchLimitMultiplier || 1));
   const target = request.target;
   if (!target) return false;
   event.handled = true;
@@ -614,8 +621,9 @@ function pickpocket(event) {
   // `chanceBonus` raises the success chance by that percent and `painless` stuns without the damage (a league fragment).
   const tuned = request.chanceBonus > 0 || request.painless ? { ...target, chanceBonus: Math.max(0, request.chanceBonus | 0), painless: request.painless === true } : target;
   const rolled = request.unconscious ? { ...tuned, low: 256, high: 256, coinPouch: null } : request.alwaysSucceeds ? { ...tuned, low: 256, high: 256 } : tuned;
-  // `repeatBudget` is the chain's cap: the live pouch limit, so Trickster's tripled one (84) also
-  // bounds a pouch-less target's chain at an inventory's worth rather than letting it run on.
+  // `repeatBudget` is the chain's cap: the live pouch limit, so Trickster's tripled one (84, or 420
+  // with the Ardougne elite diary) also bounds a pouch-less target's chain at an inventory's worth
+  // rather than letting it run on.
   const task = pickpocketTask(player, npc, rolled, name, { ...event, repeatBudget: pouchLimit });
   latestAttempt.set(player, task);
   core.TaskManager.submit(task);

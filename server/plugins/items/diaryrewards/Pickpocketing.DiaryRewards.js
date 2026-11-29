@@ -5,7 +5,11 @@
  *   Wiki: https://oldschool.runescape.wiki/w/Pickpocketing ("The Ardougne cloak doesn't need to be worn
  *   or carried"), https://oldschool.runescape.wiki/w/Ardougne_Diary.
  * - Medium / Hard / Elite: 56 / 84 / 140 coin pouches held at once, up from 28
- *   (https://oldschool.runescape.wiki/w/Coin_pouch).
+ *   (https://oldschool.runescape.wiki/w/Coin_pouch). These are flat limits: a relic's multiplier
+ *   (Trickster and Dodgy Deals x3, Larcenist x10) accumulates separately in `pouchLimitMultiplier`
+ *   and Pickpocket.Thieving applies it after every handler has run, so the Ardougne elite diary
+ *   with Trickster is 140 x 3 = 420 whichever handler registers first. `Math.max` here keeps a
+ *   content-provided limit that is already larger instead of lowering it.
  *
  * The Wiki words these as completing the tier, so a finished tier counts whether or not its reward was
  * claimed. INFERRED, not on the Wiki: the bonus scales the success chart as the gloves of silence and the
