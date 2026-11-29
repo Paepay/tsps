@@ -289,10 +289,17 @@ test("Trickster guarantees pickpocket, stall, blackjack, lock, search and Hunter
   emit("hunter:catch-chance", catchRoll);
   assert.equal(catchRoll.chance, 1);
 
+  const pickpocket = { player: p, pouchLimit: 28, alwaysSucceeds: false };
+  emit("thieving:pickpocket-target", pickpocket);
+  assert.equal(pickpocket.pouchLimit, 84, "Wiki (Trickster): the coin pouch limit is tripled");
+
   Common.setEffectsEnabled(p, "trickster", false);
   const off = { player: p, alwaysSucceeds: false };
   emit("thieving:stall-success", off);
   assert.equal(off.alwaysSucceeds, false);
+  const untripled = { player: p, pouchLimit: 28, alwaysSucceeds: false };
+  emit("thieving:pickpocket-target", untripled);
+  assert.equal(untripled.pouchLimit, 28, "an opted-out player keeps the base limit");
   const usual = { player: p, npcId: 1, chance: 0.3 };
   emit("hunter:catch-chance", usual);
   assert.equal(usual.chance, 0.3);

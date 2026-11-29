@@ -144,6 +144,7 @@
       "durationMinutes": null,
       "costPaePoints": null,
       "config": {
+        "pouchLimitMultiplier": 3,
         "runXpBase": 10,
         "runXpLevelFraction": [2, 3],
         "runXpTicks": 10,

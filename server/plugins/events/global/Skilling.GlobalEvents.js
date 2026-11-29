@@ -262,6 +262,29 @@ function alwaysSucceeds(request) {
   if (request.player && enabled(request.player, "trickster")) request.alwaysSucceeds = true;
 }
 
+/**
+ * The Trickster's coin pouch multiplier, from the platform's effect descriptor when it carries a
+ * config, else the catalog row. Wiki (Trickster): "The maximum amount of coin pouches players can
+ * hold is tripled"; the same `pouchLimitMultiplier` the Trickster relic applies.
+ */
+function pouchLimitMultiplier() {
+  const effect = Common.effectOf("trickster");
+  const config = effect?.config ?? Common.definition("trickster")?.config ?? {};
+  const multiplier = Number(config.pouchLimitMultiplier);
+  return Number.isFinite(multiplier) && multiplier > 1 ? multiplier : 1;
+}
+
+/**
+ * `thieving:pickpocket-target`: every attempt lands, and the coin pouch limit is tripled, so the
+ * automatic repeat stops at the Wiki's cap (28 x 3) instead of the base 28.
+ */
+function pickpocketTarget(request) {
+  if (!request.player || !enabled(request.player, "trickster")) return;
+  request.alwaysSucceeds = true;
+  const limit = Number(request.pouchLimit);
+  if (Number.isFinite(limit)) request.pouchLimit = limit * pouchLimitMultiplier();
+}
+
 function catchChance(request) {
   if (request.player && enabled(request.player, "trickster")) request.chance = 1;
 }
@@ -291,7 +314,7 @@ function attach(pluginApi) {
   api.onCustomEvent("farming:pick", farmingPick);
   // Pickpocketing and hunter catches already ask these; stalls and blackjacking now ask the
   // same success question so Trickster covers every eligible action, not just a subset.
-  api.onCustomEvent("thieving:pickpocket-target", alwaysSucceeds);
+  api.onCustomEvent("thieving:pickpocket-target", pickpocketTarget);
   api.onCustomEvent("thieving:stall-success", alwaysSucceeds);
   api.onCustomEvent("thieving:blackjack-success", alwaysSucceeds);
   api.onCustomEvent("thieving:lock-success", alwaysSucceeds);
@@ -300,4 +323,4 @@ function attach(pluginApi) {
   api.onCustomEvent("hunter:catch-chance", catchChance);
 }
 
-module.exports = { attach, _test: { gather, room, farmingPick, infernalGather, actionsPerCycle, logsPerAction, prepareCraft, alwaysSucceeds, catchChance, pickpocketAgain } };
+module.exports = { attach, _test: { gather, room, farmingPick, infernalGather, actionsPerCycle, logsPerAction, prepareCraft, alwaysSucceeds, pickpocketTarget, pouchLimitMultiplier, catchChance, pickpocketAgain } };

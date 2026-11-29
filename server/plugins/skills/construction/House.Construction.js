@@ -1715,9 +1715,29 @@ function onObject(event) {
   return openBuildMenu(event);
 }
 
+/**
+ * Using a bagged plant on the space that takes it opens that space's build menu: the player has
+ * already picked the plant, and its garden row waters it in from there. Without this the use fell
+ * through to the generic "Nothing interesting happens.", so a bought bagged magic tree looked
+ * unusable even though Build on the same space could plant it (issue 261).
+ */
+function plantBaggedOnHotspot(event) {
+  const { player } = event;
+  const house = houseFor(player);
+  if (!house || !isBuildingMode(player)) return false;
+  const target = house.getFurnitureTarget(event.location, event.objectId);
+  if (!target) return false;
+  const takesIt = hotspotChoices(target.hotspotKey)
+    .some((buildable) => buildable.materials.some((material) => material.itemId === event.itemId));
+  if (!takesIt) return false;
+  chooseFurniture(player, house, target);
+  return true;
+}
+
 function onItemOnObject(event) {
   if (Altars.offerHouseBones(event) || Storage.storeItemOnFurniture(event)) return true;
   if ((event.itemId === TINDERBOX_ID || event.itemId === ItemIdentifiers.MARRENTILL) && Altars.lightHouseBurner(event)) return true;
+  if (GardenPlants.isBaggedPlant(event.itemId)) return plantBaggedOnHotspot(event);
   if (!HAMMERS.includes(event.itemId) && event.itemId !== SAW_ID) return false;
   return openBuildMenu(event);
 }
@@ -2151,4 +2171,4 @@ function attach(api) {
   api.onPlayerLogout(logoutHouse);
 }
 
-Object.assign(module.exports, { completeFurniture, enterHouse, visitHouse, storedAmount, houseStateFor, releaseHouse, canVisitHouse, syncHouseOptions, isSeatedForDinner, houseFor, saveHouse, rebuildHouse, removeRoomPrompt, isBuildingMode, constructionLevel, furnitureLevel, hasHammer, hasSaw, getBuildMaterials, useMaterial, useMaterials, hammer, hammerNails, nailsOf, hotspotChoices, chooseFurniture, removeFurniturePrompt, furnitureCreationText, processOccupant, leftHouse, attach });
+Object.assign(module.exports, { completeFurniture, enterHouse, visitHouse, storedAmount, houseStateFor, releaseHouse, canVisitHouse, syncHouseOptions, isSeatedForDinner, houseFor, saveHouse, rebuildHouse, removeRoomPrompt, isBuildingMode, constructionLevel, furnitureLevel, hasHammer, hasSaw, getBuildMaterials, useMaterial, useMaterials, hammer, hammerNails, nailsOf, hotspotChoices, chooseFurniture, removeFurniturePrompt, furnitureCreationText, plantBaggedOnHotspot, onItemOnObject, processOccupant, leftHouse, attach });

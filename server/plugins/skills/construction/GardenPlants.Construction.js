@@ -36,6 +36,11 @@ function isGardenPlant(buildable) {
   return buildable.materials.some(material => BAGGED_PLANTS.has(material.itemId));
 }
 
+/** Whether an item is a bagged plant (the `poh_sapling_*` items a garden space takes). */
+function isBaggedPlant(itemId) {
+  return BAGGED_PLANTS.has(itemId);
+}
+
 /** Farming's watering ("farming:use-water"): `check` only asks whether a carried can has water. */
 function water(player, check) {
   const request = { player, check, used: false };
@@ -66,4 +71,4 @@ function complete(player, buildable) {
   if (!NO_FARMING_EXPERIENCE.has(buildable.key)) player.getSkillManager().addExperiences(Skill.FARMING, buildable.experience);
 }
 
-module.exports = { isGardenPlant, refusal, animate, complete, NO_WATER };
+module.exports = { isGardenPlant, isBaggedPlant, refusal, animate, complete, NO_WATER };

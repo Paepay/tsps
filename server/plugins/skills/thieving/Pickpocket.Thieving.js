@@ -525,8 +525,15 @@ function pickpocketTask(player, npc, target, name, event) { return new (class ex
     // player's action, keyed by their index, so any click (MovementQueue.walkToReset) ends the chain; and only
     // while the player still tracks this NPC, since a click between the attempt and this outcome (a Walk) has
     // already cleared that, and this task, not keyed to the player, still resolves.
-    if (done.again && player.getInteractingMobile?.() === npc) {
-      core.TaskManager.submit(new core.CountdownTask(player.getIndex(), 1, () => pickpocketAgain(event)));
+    // Wiki (Trickster): the player re-pickpockets "until they can no longer do so (ex. obtaining the
+    // maximum amount of coin pouches allowed)". The pouch limit is that cap, so one chain never makes
+    // more attempts than the limit allows. A target with no coin pouch (the Master Farmer, TzHaar-Hur,
+    // the Digsite workman) has no pouch to count, and loot that stacks into a carried stack, an open
+    // seed box or a gem bag leaves the full-inventory check untripped, so the same inventory-sized
+    // budget bounds it instead of the chain running until loot happens to stop fitting.
+    const repeats = (event.repeats ?? 0) + 1;
+    if (done.again && repeats < (event.repeatBudget ?? MAX_COIN_POUCHES) && player.getInteractingMobile?.() === npc) {
+      core.TaskManager.submit(new core.CountdownTask(player.getIndex(), 1, () => pickpocketAgain(event, repeats)));
       return;
     }
     // Capture (a hero): with the outcome the player stops tracking the NPC and keeps facing the
@@ -539,10 +546,11 @@ function pickpocketTask(player, npc, target, name, event) { return new (class ex
 /**
  * The next attempt of a repeating pickpocket: walk up to the NPC wherever it has wandered and try
  * again on arrival (the same tick when one step does it, so the 2-tick cadence holds). Ends when
- * the NPC is gone or can't be reached (walkToEntity's own checks) or the attempt is refused.
+ * the NPC is gone or can't be reached (walkToEntity's own checks), the attempt is refused, or the
+ * chain has used its budget (the pouch limit; one inventory's worth for a target without pouches).
  */
-function pickpocketAgain(event) {
-  event.player.getMovementQueue().walkToEntity(event.npc, () => pickpocket({ ...event, repeat: true }));
+function pickpocketAgain(event, repeats = 0) {
+  event.player.getMovementQueue().walkToEntity(event.npc, () => pickpocket({ ...event, repeat: true, repeats }));
 }
 
 /** Too low a level: a message box, with its text as a mesbox line in the chat history. */
@@ -586,7 +594,8 @@ function pickpocket(event) {
     return;
   }
   const pouches = target.coinPouch ? player.getInventory().getAmount(target.coinPouch.id) : 0;
-  if (!request.unconscious && pouches >= Math.max(1, request.pouchLimit | 0)) {
+  const pouchLimit = Math.max(1, request.pouchLimit | 0);
+  if (!request.unconscious && pouches >= pouchLimit) {
     player.sendMessage("You need to empty your coin pouches before you can continue pickpocketing.");
     return;
   }
@@ -605,7 +614,9 @@ function pickpocket(event) {
   // `chanceBonus` raises the success chance by that percent and `painless` stuns without the damage (a league fragment).
   const tuned = request.chanceBonus > 0 || request.painless ? { ...target, chanceBonus: Math.max(0, request.chanceBonus | 0), painless: request.painless === true } : target;
   const rolled = request.unconscious ? { ...tuned, low: 256, high: 256, coinPouch: null } : request.alwaysSucceeds ? { ...tuned, low: 256, high: 256 } : tuned;
-  const task = pickpocketTask(player, npc, rolled, name, event);
+  // `repeatBudget` is the chain's cap: the live pouch limit, so Trickster's tripled one (84) also
+  // bounds a pouch-less target's chain at an inventory's worth rather than letting it run on.
+  const task = pickpocketTask(player, npc, rolled, name, { ...event, repeatBudget: pouchLimit });
   latestAttempt.set(player, task);
   core.TaskManager.submit(task);
 }
