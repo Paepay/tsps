@@ -19,6 +19,7 @@ const Passives = require("./Passives.LeagueMode");
 let data = null;
 let sources = null;
 let rollers = null;
+let api = null;
 
 /** A data name: `*` everything, `/.../` a regular expression, else the whole name; all without case. */
 function matcher(text) {
@@ -92,7 +93,31 @@ function answerChance(request) {
   if (boost) request.rules.push(boost);
 }
 
-module.exports = function attach(api) {
+/**
+ * The multiplier a roll's rules give one item: every rule whose pattern matches, multiplied. The
+ * league contributes one rule per source however many rows name it (rule above), so a source
+ * listed twice cannot boost the same item twice.
+ */
+function multiplierFor(rules, name) {
+  if (!Array.isArray(rules) || rules.length === 0) return 1;
+  const text = String(name ?? "");
+  return rules.reduce((value, rule) => (rule.pattern.test(text) ? value * (Number(rule.multiplier) || 1) : value), 1);
+}
+
+/**
+ * Ask `drops:chance` once for one roller's roll and return `(itemName) => multiplier`; 1 when
+ * nothing boosts it. A roller that draws its item first asks with that item's name, so a row
+ * naming only some of its uniques boosts only those.
+ */
+function chanceMultiplier(player, source) {
+  if (!player || !api) return () => 1;
+  const rules = [];
+  api.emitCustomEvent("drops:chance", { player, source, rules });
+  return (name) => multiplierFor(rules, name);
+}
+
+module.exports = function attach(pluginApi) {
+  api = pluginApi;
   api.onCustomEvent("npc-drops:chance", answerChance);
   api.onCustomEvent("drops:chance", answerChance);
   api.onCustomEvent("minigame:chance", answerMinigameChance);
@@ -100,4 +125,6 @@ module.exports = function attach(api) {
 
 module.exports.rule = rule;
 module.exports.patternsFor = patternsFor;
+module.exports.multiplierFor = multiplierFor;
+module.exports.chanceMultiplier = chanceMultiplier;
 module.exports.MINIGAME_FINDS = MINIGAME_FINDS;

@@ -1381,8 +1381,15 @@ does not get the extra.
   Wintertodt's reward cart and supply crates (`Wintertodt`), Tempoross's reward pool
   (`Tempoross`) and the Rewards Guardian's rare table (`Guardians of the Rift`) ask per search:
   each boosted unique's own 1-in-n roll is that many times as likely (warm gloves 1/150 to 5/150,
-  the Wiki's 1/30); the pets and the intricate pouch are not boosted. Minigames that ask
-  `minigame:chance` { player, minigame, kind, multiplier } for one rare find get the rate on
+  the Wiki's 1/30); the pets and the intricate pouch are not boosted.
+  The Doom of Mokhaiotl's burrow asks per delve (`Doom of Mokhaiotl`): the unique is drawn from
+  those its delve has unlocked and that item's chance is then the delve's rate back to the boost
+  (1/180 at delve 9+ becomes 5/180 at tier 8); Dom, which the row does not list, keeps its rate,
+  and the ordinary table is never touched. The shared helper is `chanceMultiplier` in
+  `league/BoostedDrops.LeagueMode.js`, so a source whose row names an item more than once still
+  applies one multiplier.
+  Minigames that ask `minigame:chance` { player, minigame, kind, multiplier } for one rare find
+  get the rate on
   that find when its source's row names it (`MINIGAME_FINDS` in `BoostedDrops.LeagueMode.js`):
   Pyramid Plunder's sceptre (`Pyramid plunder`), the Grand Hallowed Coffin's ring of endurance,
   Fishing Trawler's angler pieces, Tai Bwo Wannai's gout tuber and, in Raging Echoes and Demonic

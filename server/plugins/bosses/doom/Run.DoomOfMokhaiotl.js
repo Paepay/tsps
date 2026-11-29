@@ -28,6 +28,7 @@ const { AcidPools } = require("./Acid.DoomOfMokhaiotl");
 const { ShieldPhase } = require("./Shield.DoomOfMokhaiotl");
 const { BurrowPhase } = require("./Burrow.DoomOfMokhaiotl");
 const Loot = require("./Loot.DoomOfMokhaiotl");
+const BoostedDrops = require("../../modes/league/BoostedDrops.LeagueMode");
 const Records = require("./Records.DoomOfMokhaiotl");
 const HolyWater = require("./HolyWater.DoomOfMokhaiotl");
 const CombatAchievements = require("./CombatAchievements.DoomOfMokhaiotl");
@@ -46,6 +47,8 @@ const HOLE_ANIM = 12477;
 const DESCENT_TEXT = "You jump further into the burrow...";
 const MUSIC = 828;
 const BOSS_NAME = "Doom of Mokhaiotl";
+/** The source the burrow's unique roll names on "drops:chance" (a league's boosted drops). */
+const CHANCE_SOURCE = "Doom of Mokhaiotl";
 const GAP_ROTATION = 1;
 
 /** The boss HUD (the BossHud plugin): the bar's colours, blue while the shield is up (capture). */
@@ -103,6 +106,13 @@ function formatTicks(ticks) {
   const seconds = ticks * 0.6;
   const minutes = Math.floor(seconds / 60);
   return `${minutes}:${(seconds % 60).toFixed(2).padStart(5, "0")}`;
+}
+
+/** A league's boosted-drop multiplier for this player's unique roll, by item id. */
+function uniqueBoost(player) {
+  const multiplier = BoostedDrops.chanceMultiplier(player, CHANCE_SOURCE);
+  const { ItemDefinition } = Shared.core() ?? {};
+  return (id) => multiplier(ItemDefinition?.forId?.(id)?.getName?.() ?? "");
 }
 
 class DoomRun {
@@ -350,7 +360,7 @@ class DoomRun {
     this.completed.push({ level: this.level, ticks });
     this.announce(ticks);
     CombatAchievements.defeated(this, ticks);
-    const { items, unique } = Loot.roll(this.level, this.random);
+    const { items, unique } = Loot.roll(this.level, this.random, uniqueBoost(this.player));
     // Pets turns a rolled Dom into a follower/backpack item and removes it from the pile.
     Shared.api().emitCustomEvent("npc-drops:roll", { player: this.player, drops: items });
     Loot.merge(this.loot, items);
