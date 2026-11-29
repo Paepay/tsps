@@ -223,7 +223,8 @@ function player({ level = 99, farming = 99, stunLeft = 0, worn = {}, inventory =
             set: (slot, item) => slots.set(slot, item.getId()),
             refreshItems: () => {},
         }),
-        getMovementQueue: () => ({ reset: () => {} }),
+        // The auto-repeat walks back to a wandering NPC; this stand-in is always in reach.
+        getMovementQueue: () => ({ reset: () => {}, walkToEntity: (_npc, arrive) => arrive?.() }),
         setPositionToFace: () => {},
         interacting: null,
         getInteractingMobile() { return this.interacting; },
@@ -496,6 +497,48 @@ test("content's pouch limit lifts the 28-pouch block, and its chance bonus scale
     const man = DATA.targets.find((target) => target.key === 'man');
     const { successChance } = Pickpocket._test;
     assert.equal(successChance(player({ level: 1 }), { ...man, chanceBonus: 10 }), 199 / 256, 'Man at 1: 180 * 1.1 = 198, +1');
+});
+
+/**
+ * One click's whole auto-repeat chain: "thieving:done" asks for another go each attempt, as the
+ * Trickster relic and the Trickster global event do. Returns the attempt lines it made.
+ */
+function chain(t, ticks, { name = 'Man', who = player({ level: 99 }), multiplyPouchLimit = 1 } = {}) {
+    const original = Math.random;
+    Math.random = () => 0;
+    t.after(() => { Math.random = original; repeatAgain = false; pickpocketTargetAnswer = null; });
+    log.length = 0;
+    submitted.length = 0;
+    tracked.length = 0;
+    failures.length = 0;
+    repeatAgain = true;
+    pickpocketTargetAnswer = (request) => {
+        request.alwaysSucceeds = true;
+        request.pouchLimit *= multiplyPouchLimit;
+    };
+    const target = npc();
+    who.interacting = target;
+    Thieving._test.pickpocket({ player: who, npc: target, npcId: 0, definition: { getName: () => name } });
+    for (let tick = 0; tick < ticks; tick++) for (const task of [...submitted]) if (task.isRunning()) task.execute();
+    const attempts = log.filter((line) => line.startsWith('spam: You attempt to pick'));
+    return { attempts: attempts.length, pouch: who.inv.getAmount(I.COIN_POUCH), log: [...log] };
+}
+
+test('the auto-repeat stops at the pouch limit, and Trickster raises that stop from 28 to 84', (t) => {
+    const base = chain(t, 120);
+    assert.equal(base.attempts, 28, 'a coin-pouch target repeats only as far as the 28-pouch limit');
+    assert.equal(base.pouch, 28);
+
+    const tripled = chain(t, 240, { multiplyPouchLimit: 3 });
+    assert.equal(tripled.attempts, 84, 'the tripled limit is the intended cap (Wiki: Trickster)');
+    assert.equal(tripled.pouch, 84);
+});
+
+test('a target with no coin pouch has one inventory of attempts instead of looping until loot stops fitting', (t) => {
+    const { attempts } = chain(t, 240, { name: 'Master Farmer' });
+    assert.equal(attempts, 28, 'the Master Farmer has no pouch to fill, so the chain uses the inventory-sized budget');
+    const beyond = chain(t, 240, { name: 'Master Farmer', multiplyPouchLimit: 3 });
+    assert.ok(beyond.attempts <= 84, `never unbounded: ${beyond.attempts}`);
 });
 
 test('opening coin pouches pays their coins', () => {
