@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import fs from "node:fs";
+import path from "node:path";
 import {
     compareWornGear,
     compareAttackSpeed,
@@ -101,10 +103,21 @@ assert.equal(combatGroups[1].rows.length, 1, "unchanged rows are hidden while co
 assert.equal(itemEquipSlot(body), 4);
 assert.equal(itemEquipSlot(item({ 1564: 6 })), undefined, "unknown slot is not compared");
 assert.equal(itemEquipSlot({ wearPos: 5 }), 5, "legacy definitions use the wear-position opcode");
-assert.equal(itemEquipSlot({ wearPos: 5, params: { get: (key) => key === 1564 ? 3 : undefined } }), 3,
-    "cache param 1564 takes precedence over wearPos");
-assert.equal(itemEquipSlot({ wearPos: 5, params: { get: (key) => key === 1564 ? 6 : undefined } }), undefined,
-    "an unsupported cache param is not replaced by the wearPos opcode");
+assert.equal(itemEquipSlot({ wearPos: 5, params: { get: (key) => key === 1564 ? 3 : undefined } }), 5,
+    "the wear-position opcode wins over a conflicting cache param (Mithril defender 8848 says 3)");
+assert.equal(itemEquipSlot({ wearPos: 2, params: { get: (key) => key === 1564 ? 4 : undefined } }), 2,
+    "Egg priest necklace 29441 is an amulet whose cache param says body");
+assert.equal(itemEquipSlot({ wearPos: 5, params: { get: (key) => key === 1564 ? 6 : undefined } }), 5,
+    "a non-slot cache param does not hide a valid wear position");
+assert.equal(itemEquipSlot({ wearPos: -1, params: { get: (key) => key === 1564 ? 13 : undefined },
+    inventoryActions: [null, "Wield", null, null, "Drop"] }), 13,
+    "a wearable with no wear position falls back to its cache slot param");
+assert.equal(itemEquipSlot({ wearPos: -1, params: { get: (key) => key === 1564 ? 13 : undefined },
+    inventoryActions: ["Open", null, null, null, "Drop"] }), undefined,
+    "an arrow pack's ammo-like param does not make it equipment");
+assert.equal(itemEquipSlot({ wearPos: -1, params: { get: (key) => key === 1564 ? 12 : undefined },
+    inventoryActions: ["Activate", null, "Check", null, "Destroy"] }), undefined,
+    "a flask's ring-like param does not make it equipment");
 assert.deepEqual([...itemEquipSlots({ wearPos: 3, wearPos2: 5 })], [3, 5]);
 assert.equal(itemAttackSpeed(item({ 14: 4 })), 4);
 assert.equal(itemAttackSpeed(item({ 14: 0 })), undefined);
@@ -165,6 +178,19 @@ const shieldComparison = compareWornGear(shield, [
 ], (id) => bowAndShield.get(id));
 assert.equal(shieldComparison?.after.attackRanged, 0, "a shield replaces a worn two-handed bow via its secondary slot");
 assert.equal(shieldComparison?.after.defenceSlash, 12);
+
+// PaeScape issue #263: Mithril defender (8848) carries slot param 1564 = 3 (weapon) while its
+// wear-position opcode says 5 (shield). The old param-first lookup replaced the worn weapon, so
+// the hovered deltas were nonsensical even though the server's gear menu was correct.
+const defenderStats: Record<number, number> = { 0: 10, 1: 9, 2: 8, 3: -3, 4: -2, 5: 10, 6: 9, 7: 8, 8: -3, 9: -2, 10: 3, 11: 0 };
+const mithrilDefender = { wearPos: 5, params: { get: (key: number) => key === 1564 ? 3 : defenderStats[key] } };
+const runeDefenderStats: Record<number, number> = { 0: 20, 1: 19, 2: 18, 3: -3, 4: -2, 5: 20, 6: 19, 7: 18, 8: -3, 9: -2, 10: 5, 11: 0 };
+const runeDefender = { wearPos: 5, params: { get: (key: number) => key === 1564 ? 5 : runeDefenderStats[key] } };
+const defenderComparison = compareWornGear(mithrilDefender, [{ slot: 5, itemId: 900 }], () => runeDefender);
+assert.equal(defenderComparison?.slot, 5, "the defender is compared in the shield slot");
+assert.equal(defenderComparison?.delta.defenceStab, -10, "the delta is against the worn shield, not the weapon");
+assert.equal(defenderComparison?.delta.strength, -2);
+assert.equal(defenderComparison?.delta.attackStab, -10);
 
 assert.equal(foodStatsForName(" bread ")?.heal, 5);
 assert.deepEqual(foodStatsForName("Cave eel")?.heal, { min: 8, max: 12 });
@@ -556,6 +582,26 @@ testClient.widgetManager.getInputRoots = () => [hitWidget];
 testClient.widgetManager.getStaticChildrenByParentUid = () => [];
 testClient.widgetManager.interfaceParents.clear();
 await hitPlugin.stop();
+
+// The real cache row that filed #263. Loading it proves the fix against the data the client
+// actually ships, not just a hand-built definition.
+const cachesJson = path.resolve(__dirname, "../../server/caches/caches.json");
+if (fs.existsSync(cachesJson) && !process.env.RL_TEST_NO_CACHE) {
+    const { CacheSystem } = await import("../rs/cache/CacheSystem");
+    const { getCacheLoaderFactory } = await import("../rs/cache/loader/CacheLoaderFactory");
+    const { loadCache, loadCacheInfos, loadCacheList } = await import("../scripts/cache/load-util");
+    const info = loadCacheList(loadCacheInfos()).latest;
+    const loaded = loadCache(info);
+    const loader = getCacheLoaderFactory(info, CacheSystem.fromFiles(info, loaded.files)).getObjTypeLoader();
+    const cachedDefender = loader.load(8848);
+    assert.equal(cachedDefender.name, "Mithril defender");
+    assert.equal(cachedDefender.params?.get(1564), 3, "the cache row still carries the bad weapon slot");
+    assert.equal(itemEquipSlot(cachedDefender), 5, "the real Mithril defender is compared as a shield");
+    assert.equal(readItemStats(cachedDefender).defenceStab, 10);
+    assert.equal(itemEquipSlot(loader.load(29441)), 2, "the real Egg priest necklace stays on the amulet slot");
+    assert.equal(itemEquipSlot(loader.load(20525)), undefined, "the real Adamant arrow pack is not equipment");
+    assert.equal(itemEquipSlot(loader.load(33239)), undefined, "the real Flask of fervour is not equipment");
+}
 
 console.log("item stats read cache bonuses and describe consumables");
 }
