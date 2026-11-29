@@ -357,10 +357,17 @@ test("a replacement process does not adopt a stop directive as a restart", () =>
   assert.deepEqual(_test.restartState(), { active: false, state: "ready", requestId: null, outcome: null });
 });
 
-test("the official systemd units prevent automatic restart after exit 75", () => {
-  for (const unit of ["paescape-official.service", "paescape-official.user.service"]) {
-    const text = fs.readFileSync(path.join(__dirname, "..", "deploy", "systemd", unit), "utf8");
+test("the world units prevent automatic restart after the Developer-stop exit 75", () => {
+  const units = [
+    path.join(__dirname, "..", "deploy", "systemd", "tna01", "paescape-level-up.service"),
+    path.join(__dirname, "..", "deploy", "systemd", "tna01", "paescape-official.service"),
+    path.join(__dirname, "..", "deploy", "systemd", "tna01", "tsps.service"),
+    path.join(__dirname, "..", "deploy", "systemd", "system", "paescape-official.service"),
+  ];
+  for (const unit of units) {
+    const text = fs.readFileSync(unit, "utf8");
     assert.match(text, /^RestartPreventExitStatus=75$/m, unit);
     assert.match(text, /^SuccessExitStatus=0 75$/m, unit);
+    assert.doesNotMatch(text, /^RestartPreventExitStatus=.*\b0\b/m, unit);
   }
 });

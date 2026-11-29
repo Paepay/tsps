@@ -662,11 +662,13 @@ test("dev mode with players online starts a 60 s GameUpdate with exitCode 0; a s
   assert.deepEqual(state.writes, []);
 });
 
-test("supervised mode passes exitCode 75; afterPersist writes with the hash captured at Apply", async (t) => {
-  const { port, state } = await start(t, { TSPS_SUPERVISED: "1" }, { online: 1 });
+test("supervised mode exits 0 so Restart=always restarts; afterPersist writes with the hash captured at Apply", async (t) => {
+  const { port, state, plugin } = await start(t, { TSPS_SUPERVISED: "1" }, { online: 1 });
+  assert.equal(plugin._test.supervisedExitCode, 0);
+  assert.notEqual(plugin._test.supervisedExitCode, 75, "75 is reserved for a Developer stop");
   assert.equal((await apply(port, { changes: {}, localHash: "hash-1", seconds: 10 })).status, 202);
   const start0 = state.events.find((e) => e.name === "GameUpdate:start");
-  assert.equal(start0.payload.exitCode, 75);
+  assert.equal(start0.payload.exitCode, 0);
   assert.equal(start0.payload.seconds, 10);
   start0.payload.afterPersist();
   assert.equal(state.writes.length, 1);
@@ -774,7 +776,7 @@ test("GameUpdate not loaded with players online: immediate shutdown", async (t) 
   assert.equal((await apply(port, { changes: {}, localHash: "hash-1" })).status, 202);
   await tick();
   assert.equal(state.shutdowns.length, 1);
-  assert.equal(state.shutdowns[0].options.exitCode, 75);
+  assert.equal(state.shutdowns[0].options.exitCode, 0);
 });
 
 test("input hardening: non-object bodies, prototype keys and oversized bodies are rejected", async (t) => {

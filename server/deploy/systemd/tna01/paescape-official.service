@@ -9,11 +9,12 @@ StartLimitBurst=5
 Type=simple
 WorkingDirectory=/home/user/apps/tsps/server
 EnvironmentFile=%h/apps/paescape-official/official.env
-ExecStart=/usr/bin/node ../scripts/run-with-env.mjs - --max-old-space-size=8192 ./dist/Server.js
+Environment=TSPS_SUPERVISED=1
+ExecStart=/home/user/.nvm/versions/node/v24.22.2/bin/node ../scripts/run-with-env.mjs - --max-old-space-size=1536 ./dist/Server.js
 Restart=always
 RestartSec=10
 SuccessExitStatus=0 75
-# A Developer stop exits 75 after persistence. Do not let Restart=always undo it.
+# 75 is a Developer stop. A World Admin restart exits 0 and must restart.
 RestartPreventExitStatus=75
 TimeoutStopSec=90
 KillSignal=SIGTERM

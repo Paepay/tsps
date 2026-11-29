@@ -1,0 +1,37 @@
+[Unit]
+Description=TSPS game server (user-level)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/tsps/server
+Environment=NODE_ENV=production
+Environment=PATH=/home/user/.nvm/versions/node/v24.22.2/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TSPS_SUPERVISED=1
+Environment=BOT_RUNTIME_EVENT_LOGGING=0
+Environment=BOT_RUNTIME_TELEMETRY_ENABLED=0
+Environment=BOT_TASK_PROFILER_ENABLED=0
+Environment=TASK_SLOW_WARN_ENABLED=0
+Environment=PROJECTILE_DEBUG=0
+Environment=MAGIC_CAST_DEBUG=0
+ExecStart=/home/user/.nvm/versions/node/v24.22.2/bin/node ../scripts/run-with-env.mjs - --max-old-space-size=1536 --max-semi-space-size=16 ./dist/Server.js
+Restart=always
+RestartSec=5
+SuccessExitStatus=0 75
+# 75 is a Developer stop. A World Admin restart exits 0 and must restart.
+RestartPreventExitStatus=75
+# Server.shutdown logs players out and flushes persistence before exiting.
+TimeoutStopSec=90
+KillSignal=SIGTERM
+# Do not add Nice= to a user unit. Negative nice needs CAP_SYS_NICE and services
+# started by a user manager run at NI 0 regardless of the setting.
+LimitNOFILE=65535
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tsps
+
+[Install]
+WantedBy=default.target

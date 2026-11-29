@@ -17,10 +17,13 @@ const { readPluginZip, downloadPluginRelease, savePluginZip, deletePluginZip } =
 // Apply writes data/definitions/world.local.json only (never world.json):
 //   manual     - written now, restart by hand;
 //   dev        - nodemon restarts after the write (exit code 0);
-//   supervised - TSPS_SUPERVISED=1, exits 75 so on-failure restart policies bring it back.
+//   supervised - TSPS_SUPERVISED=1, exits 0 so Restart=always brings it back.
 // With players online the write waits for the GameUpdate countdown and runs after players are saved.
 
-const SUPERVISED_EXIT_CODE = 75;
+// 75 is Server.EXIT_OPERATOR_STOP. The world units list it in
+// RestartPreventExitStatus so a Developer stop stays stopped. A World Admin
+// restart must use a code those units do restart on, so it exits normally.
+const SUPERVISED_EXIT_CODE = 0;
 const DEV_EXIT_CODE = 0;
 const DEFAULT_COUNTDOWN_SECONDS = 60;
 const MAX_COUNTDOWN_SECONDS = 24 * 60 * 60;
@@ -401,5 +404,9 @@ module.exports = {
     pluginApi = api;
     api.onServerStartup(startWorldAdmin);
   },
-  _test: { stop: stopWorldAdmin, reloadCertificate: () => reloadCertificate(httpServer, access.tls) },
+  _test: {
+    stop: stopWorldAdmin,
+    reloadCertificate: () => reloadCertificate(httpServer, access.tls),
+    supervisedExitCode: SUPERVISED_EXIT_CODE,
+  },
 };

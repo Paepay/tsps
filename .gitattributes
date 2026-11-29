@@ -26,6 +26,8 @@
 # The Quest Helper bridge's Gradle wrapper: the shell script must keep LF, the jar is binary.
 /tools/quest-helper-bridge/gradlew text eol=lf
 /tools/quest-helper-bridge/gradlew.bat text eol=crlf
+/server/deploy/systemd/**/*.service text eol=lf
+/server/deploy/systemd/*.sh text eol=lf
 /tools/quest-helper-bridge/gradle/wrapper/gradle-wrapper.jar binary
 
 # Preserve the historical cache export's deterministic bytes on Windows.
