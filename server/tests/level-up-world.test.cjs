@@ -88,6 +88,7 @@ function createRuntime() {
       events.push({ name, payload });
       for (const handler of handlers[name] ?? []) handler(payload);
     },
+    setWorldType: (type) => { api.worldType = { ...type }; },
   };
   const attributes = new Map();
   const baseLevels = Array(24).fill(1);
@@ -227,6 +228,24 @@ test("the journal opens on the Level-Up Leagues panel after login", () => {
       fake.packets.varbits.some(({ id, value }) => id === 8168 && value === 4),
       "the journal's selected tab is Leagues, so its panel matches what the client shows",
     );
+  } finally {
+    plugin._test.configure("", null);
+  }
+});
+
+test("the Grid Master template sets the runtime world type (#259)", () => {
+  const plugin = require("../plugins/modes/TemplateWorlds.plugin");
+  const fake = createRuntime();
+  plugin.register(fake.api);
+  try {
+    assert.equal(plugin._test.configureHosted({
+      template: "gridmaster",
+      templateContract: { schemaVersion: 1, ruleset: "gridmaster", enforcedBy: "game-server" },
+    }), true);
+    assert.deepEqual(fake.api.worldType, { label: "GRID MASTER", flags: 0, activity: "Grid Master" });
+    plugin._test.configure("", null);
+    assert.deepEqual(fake.api.worldType, { label: "REGULAR", flags: 0, activity: null },
+      'leaving the template clears the custom world type');
   } finally {
     plugin._test.configure("", null);
   }

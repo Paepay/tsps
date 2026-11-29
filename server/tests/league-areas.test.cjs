@@ -36,6 +36,19 @@ test("the area count varp stays clear of the freeze timer", () => {
   assert.notEqual(AreaData.varps.unlockedCount, 7998, "7998 is the freeze timer's seconds");
 });
 
+test("Isle of Souls is Misthalin east of fairy ring BJP (#255)", () => {
+  // The Wiki gives the island leagueRegion=Misthalin. Its eastern half was exported as
+  // Tirannwn, so walking east from BJP (2267,2976) hit the locked-area refusal.
+  for (const [x, y, where] of [
+    [2267, 2976, "the fairy ring landing"],
+    [2318, 2954, "the north-east coast"],
+    [2380, 2976, "the eastern side"],
+    [2400, 2995, "the south-east coast"],
+  ]) {
+    assert.equal(areaAt(x, y, { league: 4 }), MISTHALIN, `${where} at ${x},${y}`);
+  }
+});
+
 let core;
 const hooks = {};
 const custom = {};

@@ -1,6 +1,7 @@
 "use strict";
 
 const Rules = require("./levelup/Rules.LevelUpWorld");
+const { worldTypeForTemplate } = require("../paescape/PlatformWorldConfig.js");
 
 const ATTR = Object.freeze({
   skills: "level-up:unlocked-skills",
@@ -19,6 +20,7 @@ const MASTER_COMMAND = "levelupmaster";
 let api = null;
 let templateId = null;
 let contract = null;
+let appliedWorldType = null;
 
 function integers(value) {
   return [...new Set((Array.isArray(value) ? value : []).map(Number).filter(Number.isInteger))];
@@ -68,6 +70,14 @@ function applyConfiguration(id, rules) {
   }
   templateId = nextId || null;
   contract = nextRules;
+  const worldType = worldTypeForTemplate(templateId, contract);
+  if (worldType) {
+    api?.setWorldType?.(worldType);
+    appliedWorldType = worldType.label;
+  } else if (appliedWorldType !== null) {
+    api?.setWorldType?.({ label: "REGULAR", flags: 0, activity: null });
+    appliedWorldType = null;
+  }
   const nowActive = active();
   if (nowActive) api?.setExperienceRate(1);
   // A hosted world can receive its Level-Up contract after players are already online

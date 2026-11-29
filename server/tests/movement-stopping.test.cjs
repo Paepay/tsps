@@ -318,3 +318,16 @@ test('a real non-sheep NPC consumes distant retreat segments and recovers its un
   assert.ok(npc.getSpawnPosition().equals(home));
   assert.equal(npc.getMovementCoordinator().getRadius(), 3);
 });
+
+test('a large actor already in blocked tiles can step out, but not deeper (#257)', () => {
+  RegionManager.loadMapFiles(3611, 9501);
+  // The Great Guardian fills 3613-3617 x 9501-9505. A 3x3 actor at 3613,9501 is entirely
+  // inside it, as a GotR guardian is on its essence pile: the step west enters only the
+  // clear column 3612, so it must be allowed; a step east enters the still-blocked column
+  // 3616, so it must be refused.
+  const start = new Location(3613, 9501, 0);
+  assert.equal(RegionManager.canMovestart(start, new Location(3612, 9501, 0), 3, 3, null), true,
+    'the shared, already-occupied tiles must not pin the actor');
+  assert.equal(RegionManager.canMovestart(start, new Location(3614, 9501, 0), 3, 3, null), false,
+    'a newly entered blocked column still refuses the step');
+});

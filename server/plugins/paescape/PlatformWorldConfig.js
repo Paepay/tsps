@@ -36,8 +36,35 @@ const DESCRIPTION_MAX = 120;
 /** The tag marking a whole-map zone building-safe (PaeScape_Realms world-config.ts). */
 const BUILDINGS_SAFE_TAG = "all-buildings-safe";
 
+/** The community-event world type's client presentation (OSRS world list, Grid Master). */
+const GRID_MASTER_WORLD_TYPE = Object.freeze({
+  label: "GRID MASTER",
+  flags: 0,
+  activity: "Grid Master",
+});
+
 function isObject(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** A runtime GameConstants.WORLD_TYPE from a template contract, or null. */
+function worldTypeForTemplate(template, rules) {
+  const declared = isObject(rules) && isObject(rules.worldType) ? rules.worldType : null;
+  if (declared) {
+    const label = typeof declared.label === "string" ? declared.label.trim().slice(0, 32) : "";
+    if (!label) return null;
+    return {
+      label,
+      flags: Number.isInteger(declared.flags) ? declared.flags >>> 0 : 0,
+      activity: typeof declared.activity === "string" ? declared.activity.slice(0, 64) : null,
+    };
+  }
+  // The platform's template id is the canonical switch. `ruleset` and a direct rule keep
+  // older/hand-built contracts working while the website adds the selector.
+  if (template === "gridmaster" || rules?.ruleset === "gridmaster" || rules?.gridmaster === true) {
+    return { ...GRID_MASTER_WORLD_TYPE };
+  }
+  return null;
 }
 
 /** A relic toggle from a boolean or an editor object ({ enabled }), else null. */
@@ -287,6 +314,8 @@ function templateConfig(config, pluginConfig) {
   // Rules with a real runtime consumer are compiled to it rather than left as metadata.
   const rules = isObject(config.templateContract) ? config.templateContract : {};
   if (rules.hardcore === true) pluginConfig["HardcoreWorld:enabled"] = true;
+  const worldType = worldTypeForTemplate(template, rules);
+  if (worldType) pluginConfig["worldType"] = worldType;
   // Level-Up is a self-contained progression world. Its config may still carry the website
   // default (wealth transfer on), but no player-to-player wealth channel belongs there.
   if (template === "level_up") pluginConfig["WealthTransfer:enabled"] = false;
@@ -380,4 +409,6 @@ function toWorldOverlay(config) {
   return { overlay, notes, experienceRate: overlay.experienceMultiplier, maxPlayers };
 }
 
-module.exports = { toWorldOverlay, normalizeZones, normalizeSpawn, GAMEFRAMES, DESCRIPTION_MAX };
+module.exports = {
+  toWorldOverlay, normalizeZones, normalizeSpawn, worldTypeForTemplate, GAMEFRAMES, DESCRIPTION_MAX,
+};

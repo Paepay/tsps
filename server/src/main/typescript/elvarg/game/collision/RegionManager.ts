@@ -722,6 +722,28 @@ export class RegionManager {
                 if (!RegionManager.canStepDiagonally(currentX, currentY, Math.sign(diffX), Math.sign(diffY), height, xLength, yLength, privateArea)) {
                     return false;
                 }
+            } else if (xLength > 1 || yLength > 1) {
+                // A large actor's cardinal step only enters a new column or row: the tiles
+                // shared with its old footprint are already occupied, so re-checking them
+                // pins anything that rises or stands on a blocked tile (a GotR guardian on
+                // its essence pile). Matches RsmodRouteFinding's size-N moves.
+                if (diffX > 0) {
+                    for (let i2 = 0; i2 < yLength; i2++)
+                        if ((RegionManager.getClipping(currentX + xLength, currentY + i2, height, privateArea) & 0x12c0180) !== 0)
+                            return false;
+                } else if (diffX < 0) {
+                    for (let i2 = 0; i2 < yLength; i2++)
+                        if ((RegionManager.getClipping(currentX - 1, currentY + i2, height, privateArea) & 0x12c0108) !== 0)
+                            return false;
+                } else if (diffY > 0) {
+                    for (let i = 0; i < xLength; i++)
+                        if ((RegionManager.getClipping(currentX + i, currentY + yLength, height, privateArea) & 0x12c0120) !== 0)
+                            return false;
+                } else if (diffY < 0) {
+                    for (let i = 0; i < xLength; i++)
+                        if ((RegionManager.getClipping(currentX + i, currentY - 1, height, privateArea) & 0x12c0102) !== 0)
+                            return false;
+                }
             } else for (let i = 0; i < xLength; i++) {
                 for (let i2 = 0; i2 < yLength; i2++)
                     if (diffX < 0 && diffY < 0) {

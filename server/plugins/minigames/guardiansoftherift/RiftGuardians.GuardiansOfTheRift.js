@@ -35,11 +35,11 @@ const PILES = [
   { loc: "gotr_guardian_spawn_west", type: "catalytic", tile: { x: 3611, y: 9490 }, face: 3, guardians: ["mind", "chaos", "death", "blood"] },
 ];
 /**
- * The pile makes way for six ticks as a guardian rises (rsprox captures). Live raises it on the
- * pile; here it stands up on the pile's north edge, where it can walk out.
+ * The pile makes way for six ticks as a guardian rises (rsprox captures). Live raises the guardian
+ * on the pile itself; the pile stays hidden from the latest assembly for this long so two guardians
+ * assembled in quick succession both rise in the clear.
  */
 const PILE_AWAY_TICKS = 6;
-const PILE_SIZE = 2;
 /**
  * rsprox capture 20261020T162558 (63 of 64 guardians): a guardian rises for 4 ticks, then walks
  * out, and its first step carries sequence -1 with delay 95, which ends rift_guardian_spawn. That
@@ -131,16 +131,22 @@ function pileLoc(pile) {
   return new GameObject(Shared.loc(pile.loc), Shared.location(pile.tile), 10, pile.face, null);
 }
 
+const pileRestoreTasks = new Map();
+
 function makeWay(pile) {
   const { ObjectManager } = Shared.core();
   ObjectManager.deregister(pileLoc(pile), true);
-  Shared.later(PILE_AWAY_TICKS, () => ObjectManager.register(pileLoc(pile), true));
+  pileRestoreTasks.get(pile)?.stop();
+  pileRestoreTasks.set(pile, Shared.later(PILE_AWAY_TICKS, () => {
+    pileRestoreTasks.delete(pile);
+    ObjectManager.register(pileLoc(pile), true);
+  }));
 }
 
 function spawn(pile, tier) {
   makeWay(pile);
   const id = Shared.npc(`gotr_guardian_${pile.guardians[tier - 1]}`);
-  const npc = api.spawnNpc({ id, x: pile.tile.x, y: pile.tile.y + PILE_SIZE, z: 0, wanderRadius: 0 });
+  const npc = api.spawnNpc({ id, x: pile.tile.x, y: pile.tile.y, z: 0, wanderRadius: 0 });
   if (!npc) return;
   guardians.add(npc);
   npc.__gotrTier = tier;

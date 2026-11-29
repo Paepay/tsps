@@ -287,6 +287,10 @@ test('the captured chant opens an owner-only portal for the scene only, and neve
   for (const fn of h.hooks.onPlayerLogin ?? []) fn({ player: stale });
   assert.equal(h.objects.some(object => object.getId?.() === O.PORTAL_106 && object.getOwner() === stale), false);
   assert.equal(Boolean(stale.attrs.get('temple-of-the-eye:basement-portal-open')), false);
+  const enterPortal = h.objects.find(object => object.getId?.() === 43765 && object.getOwner() === stale);
+  assert.ok(enterPortal, 'an opened quest shows the real Enter portal even if the client scene kept the stool');
+  assert.equal(enterPortal.getType(), 10);
+  assert.equal(enterPortal.getFace(), 2);
   const entered = h.object(stale, 43841, { x: 3104, y: 9574, z: 0 }, 1, ['Enter']);
   assert.equal(entered.handled, true, 'the Enter portal takes a finished player to the minigame');
   assert.deepEqual([stale.getLocation().getX(), stale.getLocation().getY()], [3615, 9470]);
