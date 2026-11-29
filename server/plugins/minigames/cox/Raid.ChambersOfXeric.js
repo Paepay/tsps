@@ -189,9 +189,16 @@ function noTeleporting(event) {
 
 function tidyUntilStarted(event) {
   const raid = inside(event.player);
-  if (!raid || raid.stage !== Raid.STAGE.WAITING) return;
+  if (!raid) return;
   event.player.sendMessage("You should keep your raiding dungeon tidy until your raid has begun.");
   event.handled = true;
+}
+
+function raidDropPolicy(event) {
+  const raid = inside(event.player);
+  if (!raid) return;
+  if (raid.stage === Raid.STAGE.WAITING) return tidyUntilStarted(event);
+  if (Shared.isRaidItem(event.itemId)) event.public = true;
 }
 
 // ---------------------------------------------------------------- logging in
@@ -275,7 +282,7 @@ module.exports = function registerCoxRaid(api) {
   api.onPlayerDeath(respawnInRaid);
   api.onPlayerDealtDamage(damagePoints);
   Raid.onRaidArea("canTeleport", noTeleporting);
-  api.onItemDropPolicy(tidyUntilStarted);
+  api.onItemDropPolicy(raidDropPolicy);
   api.onPlayerLogin(returnOnLogin);
   api.onNpcDeath(roomNpcDied);
   api.onNpcBeforeDeath(roomNpcDying);
@@ -291,3 +298,4 @@ module.exports.startRaid = startRaid;
 module.exports.damagePoints = damagePoints;
 module.exports.returnOnLogin = returnOnLogin;
 module.exports.roomNpcRolledHit = roomNpcRolledHit;
+module.exports.raidDropPolicy = raidDropPolicy;

@@ -30,7 +30,9 @@ function maxHit(player) {
 
 /** Content may say the death doesn't set Retribution off: `retribution:trigger` with `allow = false`. */
 function setsOff(player) {
-  if (!core.PrayerHandler.isActivated(player, core.PrayerHandler.RETRIBUTION)) return false;
+  // Ruinous Wrath is the same death blast: up to a quarter of Prayer, over 5x5 rather than adjacent.
+  const wrath = core.PrayerHandler.isActivated(player, core.PrayerHandler.RUINOUS_WRATH);
+  if (!wrath && !core.PrayerHandler.isActivated(player, core.PrayerHandler.RETRIBUTION)) return false;
   const blow = player.getCombat().getHitQueue().getLastAppliedHit();
   if (blow?.isReflected()) return false;
   const check = { player, hit: blow, allow: true };
@@ -72,13 +74,22 @@ function reach(centre, mobile) {
   return Math.max(dx, dy);
 }
 
-/** Everything standing on, or covering, one of the eight tiles around `centre`. */
-function occupants(centre, area) {
-  const found = core.World.getNpcsNear(centre, 1 + MOST_NPC_SIZE, area).filter((npc) => reach(centre, npc) === 1);
+/** Everything standing on, or covering, a tile within `radius` of `centre` (not `centre` itself). */
+function occupants(centre, area, radius = 1) {
+  const found = core.World.getNpcsNear(centre, radius + MOST_NPC_SIZE, area)
+    .filter((npc) => reach(centre, npc) > 0 && reach(centre, npc) <= radius);
   for (const other of core.World.getPlayers()) {
-    if (other.getPrivateArea() === area && other.getLocation().getZ() === centre.getZ() && reach(centre, other) === 1) found.push(other);
+    if (other.getPrivateArea() === area && other.getLocation().getZ() === centre.getZ()) {
+      const distance = reach(centre, other);
+      if (distance > 0 && distance <= radius) found.push(other);
+    }
   }
   return found;
+}
+
+/** Wrath's 5x5; Retribution's eight adjacent tiles. */
+function radiusOf(player) {
+  return core.PrayerHandler.isActivated(player, core.PrayerHandler.RUINOUS_WRATH) ? 2 : 1;
 }
 
 function fire(player, centre, area) {
@@ -90,8 +101,8 @@ function fire(player, centre, area) {
   }
 }
 
-function land(player, centre, area, most) {
-  for (const target of occupants(centre, area)) {
+function land(player, centre, area, most, radius = 1) {
+  for (const target of occupants(centre, area, radius)) {
     if (!isEnemy(player, target)) continue;
     target.getCombat().getHitQueue().addPendingDamage([
       new core.HitDamage(core.Misc.randomInclusive(0, most), core.HitMask.RED).markReflected().setSource(player),
@@ -104,14 +115,15 @@ function retribute({ player }) {
   const centre = player.getLocation().clone();
   const area = player.getPrivateArea();
   const most = maxHit(player);
+  const radius = radiusOf(player);
   fire(player, centre, area);
-  core.TaskManager.submit(new core.CountdownTask({}, core.Projectile.ticksToLand(PROJECTILE.END), () => land(player, centre, area, most)));
+  core.TaskManager.submit(new core.CountdownTask({}, core.Projectile.ticksToLand(PROJECTILE.END), () => land(player, centre, area, most, radius)));
 }
 
 module.exports = {
   name: "Retribution",
   description: "The Retribution prayer: when its user dies, nearby enemies take damage up to a quarter of their Prayer level, with its graphic and sound.",
-  _test: { maxHit, setsOff, isEnemy, occupants, land, reach },
+  _test: { maxHit, setsOff, isEnemy, occupants, land, reach, radiusOf },
   register(pluginApi) {
     api = pluginApi;
     core = pluginApi.core;

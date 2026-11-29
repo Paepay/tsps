@@ -950,6 +950,8 @@ export interface PluginItemDropEvent {
   itemId: number;
   slot: number;
   dropToGround: boolean;
+  /** Show the floor stack to everyone at once instead of the usual owner-only minute. */
+  public?: boolean;
   handled: boolean;
 }
 

@@ -78,7 +78,11 @@ function onHitResolved({ attacker, target, hit }) {
     return;
   }
   if (!core.CombatFactory.canReceiveRecoil(attacker)) return;
-  const recoil = Math.min(Math.floor(damage / 10) + 1, charges(ring));
+  const baseRecoil = Math.floor(damage / 10) + 1;
+  // Ruinous Rebuke adds 10% to recoil damage (Wiki: Rebuke).
+  const withRebuke = core.PrayerHandler.isActivated(player, core.PrayerHandler.RUINOUS_REBUKE)
+    ? Math.max(baseRecoil, Math.floor(baseRecoil * 1.1)) : baseRecoil;
+  const recoil = Math.min(withRebuke, charges(ring));
   if (recoil <= 0) {
     return;
   }

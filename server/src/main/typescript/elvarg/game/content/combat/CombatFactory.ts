@@ -342,7 +342,8 @@ export class CombatFactory {
             : hit.getCombatType();
         if (!bypassProtection && protectionType !== undefined) {
             const prayer = PrayerHandler.getProtectingPrayer(protectionType);
-            if (PrayerHandler.isActivated(victim, prayer)) {
+            const ruinousPrayer = PrayerHandler.getRuinousProtectingPrayer(protectionType);
+            if (PrayerHandler.isActivated(victim, prayer) || PrayerHandler.isActivated(victim, ruinousPrayer)) {
                 const reduction = CombatFactory.protectionPrayerFactor(attacker, victim);
                 for (const damage of hits) damage.multiplyDamage(reduction);
             }
@@ -1459,6 +1460,9 @@ export class CombatFactory {
     public static handleRecoil(player: Player, attacker: Mobile, damage: number) {
         if (!CombatFactory.canReceiveRecoil(attacker)) return;
         let returnDmg = CombatFactory.recoilDamage(damage);
+        if (returnDmg > 0 && PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_REBUKE)) {
+            returnDmg = Math.max(returnDmg, Math.floor(returnDmg * 1.1)); // Wiki: Rebuke +10% recoil
+        }
         if (returnDmg <= 0) {
             return;
         }
@@ -1812,7 +1816,9 @@ export class CombatFactory {
         }
         const player = victim.getAsPlayer();
         const hitpoints = player.getHitpoints();
-        if (hitpoints <= 0 || !PrayerHandler.isActivated(player, PrayerHandler.REDEMPTION)) {
+        const redemption = PrayerHandler.isActivated(player, PrayerHandler.REDEMPTION);
+        const vindication = PrayerHandler.isActivated(player, PrayerHandler.RUINOUS_VINDICATION);
+        if (hitpoints <= 0 || (!redemption && !vindication)) {
             return;
         }
         const skills = player.getSkillManager();
@@ -1825,7 +1831,7 @@ export class CombatFactory {
         Sounds.sendSound(player, Sound.PRAYER_REDEMPTION_HEAL);
         skills.setCurrentLevels(Skill.PRAYER, 0);
         skills.setCurrentLevels(Skill.HITPOINTS, hitpoints + Math.floor(skills.getMaxLevel(Skill.PRAYER) / 4));
-        player.sendMessage("You have run out of Prayer points!");
+        player.sendMessage(vindication ? "<col=ff9040>Vindication</col> heals you." : "You have run out of Prayer points!");
         // One switch-off sound, as before with Redemption alone, and not one more on the
         // same tick for every other prayer that was on.
         PrayerHandler.deactivatePrayers(player, false);

@@ -111,6 +111,8 @@ export class DropItemPacketListener {
         const toFloor = item.clone();
         if (Wilderness.isIn(player)) {
           ItemOnGroundManager.registerGlobal(player, toFloor);
+        } else if (dropEvent.public === true) {
+          ItemOnGroundManager.registerLocation(player, toFloor, player.getLocation().clone(), undefined, { public: true });
         } else {
           ItemOnGroundManager.registers(player, toFloor);
         }

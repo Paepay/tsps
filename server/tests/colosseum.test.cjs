@@ -397,6 +397,23 @@ test('reinforcements come through the nearest gate after 40 seconds', () => {
   run.end('left');
 });
 
+test('the Minotaur reinforcement fits through the north gate instead of spawning in its wall', () => {
+  const { NpcDefinitionLoader } = require('../dist/game/definition/loader/impl/NpcDefinitionLoader');
+  new NpcDefinitionLoader().load();
+  Shared.bind(fakeApi());
+  const player = fakePlayer('North');
+  player.moveTo(new Location(1824, 3120, 0));
+  const spawns = Waves.placeReinforcements(Waves.reinforcements(7, new Modifiers.ModifierSet()), player, () => 0.5);
+  const minotaur = spawns.find((spawn) => spawn.id === Waves.ids().minotaur);
+  assert.ok(minotaur, 'wave 7 sends the Minotaur');
+  assert.equal(minotaur.y, 3120, 'a 3x3 footprint is anchored clear of the wall row at y=3123');
+  for (let x = minotaur.x; x < minotaur.x + 3; x++) {
+    for (let y = minotaur.y; y < minotaur.y + 3; y++) {
+      assert.equal(RegionManager.blocked(new Location(x, y, 0), null), false, `${x},${y} is walkable arena floor`);
+    }
+  }
+});
+
 test('leaving before wave 1 asks once; dying ends the run in the lobby', () => {
   const player = fakePlayer('Leaver');
   const run = Run.start(player);

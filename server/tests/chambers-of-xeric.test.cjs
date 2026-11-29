@@ -365,6 +365,57 @@ test('team sizes and the completion message are as live has them', () => {
   assert.equal(Shared.formatTicks(905), '9:03');
 });
 
+test('a running raid shares raid supplies with the party instead of the dropper alone', () => {
+  Parties.clear();
+  const leader = fakePlayer('Dropper');
+  channelWith('Dropper', leader);
+  Lobby.makeParty(leader);
+  leader.setAttribute(Shared.ATTR.WARNED, true);
+  Lobby.enterChambers({ player: leader });
+  const raid = Parties.partyOf(leader).raid;
+  ticks(3 + 2);
+
+  const waiting = { player: leader, itemId: 20917, public: undefined, handled: false };
+  RaidUnit.raidDropPolicy(waiting);
+  assert.equal(waiting.handled, true, 'nothing may be dropped before the raid starts');
+  assert.match(leader.messages.at(-1), /keep your raiding dungeon tidy/);
+
+  RaidUnit.startRaid({ player: leader });
+  if (raid.stage !== RaidModule.STAGE.STARTED) leader.prompts.at(-1).args[1]();
+  assert.equal(raid.stage, RaidModule.STAGE.STARTED);
+
+  const supply = { player: leader, itemId: 20917, public: undefined, handled: false };
+  RaidUnit.raidDropPolicy(supply);
+  assert.equal(supply.public, true, 'a dropped potion is the whole party\'s at once');
+  assert.equal(supply.handled, false, 'the normal drop still happens');
+
+  const ownItem = { player: leader, itemId: 11832, public: undefined, handled: false };
+  RaidUnit.raidDropPolicy(ownItem);
+  assert.equal(ownItem.public, undefined, 'ordinary items keep the usual owner-only rule');
+
+  raid.destroy();
+  Parties.clear();
+});
+
+test("a death shows the fallen raider's raid supplies to the whole party", (t) => {
+  const { ItemOnGroundManager } = PluginManager.getCoreApi();
+  const drops = [];
+  t.mock.method(ItemOnGroundManager, 'registerLocation', (_p, item, at, _owner, options) => {
+    drops.push({ id: item.getId(), amount: item.getAmount(), x: at.getX(), y: at.getY(), z: at.getZ(), public: options?.public === true });
+  });
+  const party = new Parties.Party(fakePlayer('Fallen'), { key: 'Fallen' });
+  const raid = new RaidModule.Raid(party);
+  const fallen = fakePlayer('Fallen');
+  fallen.location = new Location(3300, 5200, 1);
+  raid.players.add(fallen);
+  raid.original.add('Fallen');
+  fallen.setAttribute(RaidModule.ATTR_RAID, raid);
+  give(fallen, 20917, 11832);
+  raid.dropRaidItems(fallen, new Location(3300, 5200, 1));
+  assert.deepEqual(drops, [{ id: 20917, amount: 1, x: 3300, y: 5200, z: 1, public: true }], 'the potion is public; the ordinary item stays');
+  assert.equal(fallen.getInventory().contains(20917), false, 'the supply leaves the inventory');
+  assert.equal(fallen.getInventory().contains(11832), true, 'an ordinary item is not a raid supply');
+});
 test('a raid: in, started by the leader, points, a safe death, and out', () => {
   Parties.clear();
   const leader = fakePlayer('Raider');

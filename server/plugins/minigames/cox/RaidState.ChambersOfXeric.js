@@ -630,7 +630,8 @@ class Raid {
     let dropped = false;
     items.forEach((item, slot) => {
       if (!item || item.getId() < 0 || !Shared.isRaidItem(item.getId())) return;
-      ItemOnGroundManager.registerLocation(player, new Item(item.getId(), item.getAmount(), item.getMeta()), spot);
+      // A death puts the raid's supplies on the floor for the whole party, not just the faller.
+      ItemOnGroundManager.registerLocation(player, new Item(item.getId(), item.getAmount(), item.getMeta()), spot, undefined, { public: true });
       inventory.setItem(slot, new Item(-1, 0));
       dropped = true;
     });

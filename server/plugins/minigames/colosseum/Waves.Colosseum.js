@@ -118,10 +118,19 @@ function placeWave(npcs, player, random = Math.random) {
   });
 }
 
-/** Reinforcements come through the gate on the player's half of the arena. */
+/**
+ * Reinforcements come through the gate on the player's half of the arena. An NPC's location is
+ * its south-west corner, so a large one is anchored further inside: the Minotaur's 3x3 footprint
+ * at the north gate otherwise overlaps the wall just north of it and cannot move.
+ */
 function placeReinforcements(npcs, player, random = Math.random) {
-  const gateY = player.getLocation().getY() > 3107 ? GATES.north : GATES.south;
-  return npcs.map((id) => ({ id, x: GATE_X - 1 + Math.floor(random() * 4), y: gateY }));
+  const north = player.getLocation().getY() > 3107;
+  const gateY = north ? GATES.north : GATES.south;
+  return npcs.map((id) => {
+    const size = Shared.core().NpcDefinition.forId(id)?.getSize?.() ?? 1;
+    const y = north ? gateY - (size - 1) : gateY;
+    return { id, x: GATE_X - 1 + Math.floor(random() * 4), y };
+  });
 }
 
 module.exports = {

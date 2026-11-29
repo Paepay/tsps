@@ -305,6 +305,8 @@ test("Undying Retribution: a death restores, cures and strikes everything within
   foe.getCombat().getHitQueue().addPendingDamage = (hits) => foeHits.push(hits[0]);
   who.relic.getLocalPlayers().push(bystander, foe);
   try {
+    const messages = [];
+    who.relic.sendMessage = (text) => messages.push(text);
     who.relic.setPoisonDamage(6);
     who.relic.setVenomed(true);
     who.relic.getCombat().getPoisonImmunityTimer().start(60);
@@ -325,6 +327,7 @@ test("Undying Retribution: a death restores, cures and strikes everything within
     assert.equal(foeHits.length, 1, "the player fighting them is hit");
     assert.ok(foeHits[0].getDamage() <= 35, "up to 50% of Prayer for a player");
     assert.ok(Number(who.relic.getAttribute("league:undying-retribution-ready-at")) > Date.now() + 170000);
+    assert.ok(messages.some((line) => /Undying Retribution saves you/.test(line)), "the save is announced");
 
     skills.setCurrentLevel(Skill.HITPOINTS, 0, false);
     const again = { player: who.relic, preventDeath: false };
@@ -339,6 +342,12 @@ test("Undying Retribution: a death restores, cures and strikes everything within
     const third = { player: who.relic, preventDeath: false };
     hooks.onPlayerBeforeDeath(third);
     assert.equal(third.preventDeath, true);
+
+    who.relic.setAttribute("league:undying-retribution-ready-at", Date.now() - 1);
+    const beforeLogin = messages.length;
+    for (const handler of custom["league:login"] ?? []) handler({ player: who.relic });
+    assert.ok(messages.slice(beforeLogin).some((line) => /ready to save you again/.test(line)), "login after the cooldown says it is ready");
+    assert.equal(who.relic.getAttribute("league:undying-retribution-ready-at"), 0);
 
     for (const other of [who.without, who.echoes, who.main]) {
       other.getSkillManager().setCurrentLevel(Skill.HITPOINTS, 0, false);
