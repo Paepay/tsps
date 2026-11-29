@@ -633,7 +633,7 @@ function showRelic(player, index) {
   if (!relic) return false;
   const structs = Common.structIds(LEAGUE_STYLE_TYPE, tier, slot);
   const state = relicState(player, tier, slot);
-  const passive = Rules.stripXpPassiveLines(Common.catalog(LEAGUE_STYLE_TYPE).tiers[tier]?.passive ?? "");
+  const passive = Rules.stripXpPassiveLines(Common.passiveTierText(LEAGUE_STYLE_TYPE, tier));
   relicViewing.set(player, index);
   const sender = player.getPacketSender();
   sender.sendVarbit(RelicData.lastViewedVarbit, index);

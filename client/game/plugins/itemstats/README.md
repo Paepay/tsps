@@ -6,6 +6,8 @@ Bonus parameter ids follow RuneLite's `ItemStats` mapping. Attack and defence bo
 
 Comparison replaces each worn item whose occupied cache slots overlap the candidate's slots. This handles both directions of two-handed swaps, such as a bow in slots 3 and 5 replacing a shield in slot 5, or a shield replacing that bow. The worn item's reported equipment slot is also included when its definition has no wear-position data. Each worn item is subtracted once, even when several slots overlap. It does not calculate set effects or conditional bonuses. The tooltip also shows supported food and potion effects and basic rune details. Unknown food and unsupported potion effects are not inferred. Items with no displayed stats or effects do not get a tooltip.
 
+The item's wear-position opcode is the authoritative equipment slot. Cache param 1564 normally repeats it, but a few rows carry a stale or foreign value: Mithril defender 8848 says 3 (weapon) although it is a shield, Egg priest necklace 29441 says 4 (body) although it is an amulet, and arrow packs and flasks carry ammo/ring values despite not being wearable. The plugin therefore uses the param only when the item has no wear position, and only for an item with a Wear, Wield, Equip or Hold action.
+
 The parameter mapping follows RuneLite's `ItemStats` data model. RuneLite's `ItemEquipmentStats.java` carries this BSD-2-Clause notice:
 
 ```text

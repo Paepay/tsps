@@ -23,6 +23,7 @@ const Relics = require("../plugins/modes/leaguerelics/Common.LeagueRelics");
 const Passives = require("../plugins/modes/league/Passives.LeagueMode");
 const BoostedDrops = require("../plugins/modes/league/BoostedDrops.LeagueMode");
 const TemplateWorlds = require("../plugins/modes/TemplateWorlds.plugin");
+const FarmingModel = require("../plugins/skills/farming/Model.Farming");
 const Shared = require("../plugins/minigames/mixology/Shared.Mixology");
 const Orders = require("../plugins/minigames/mixology/Orders.Mixology");
 const leagues = require("../plugins/modes/data/leagues.json").leagues;
@@ -148,6 +149,20 @@ test("a Level-Up tier also grants its run-energy and drop passives through the r
   assert.equal(runDrain(player, 200), 0, "a running step drains no energy");
   assert.equal(BoostedDrops.rule(player, "Abyssal demon")?.multiplier, 2, "tier 1 boosts eligible drops");
   assert.equal(BoostedDrops.rule(player, "Scurrius")?.pattern.test("Scurrius' spine"), true, "Level-Up's Scurrius spine is eligible too");
+});
+
+const growthRate = (player) => emit("farming:growth-rate", { player, rate: 1, tickMinutes: 5 }).rate;
+
+test("a Level-Up relic holder's farming ticks run every minute (5x growth)", () => {
+  assert.equal(growthRate(levelUpPlayer(0)), 1, "no relic yet: normal OSRS growth");
+  assert.equal(growthRate(levelUpPlayer(1)), 5, "tier 1 grants the one-minute farming tick");
+  assert.equal(growthRate(levelUpPlayer(5)), 5, "later tiers keep the same grant, not a stronger one");
+  const now = Date.UTC(2026, 10, 29);
+  const patch = { crop: "RANARR", status: "growing", nextAt: now + 20 * FarmingModel.MINUTE };
+  const farm = { patches: { herb: patch } };
+  FarmingModel.applyGrowthRate(farm, now, growthRate(levelUpPlayer(1)));
+  assert.equal(patch.nextAt, now + 4 * FarmingModel.MINUTE,
+    "the real farming model rescales a 20-minute stage to four minutes");
 });
 
 /** A real player at the Mixology conveyor with the registered Fulfil-order handler. */

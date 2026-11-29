@@ -296,6 +296,23 @@ test("Raging Echoes' and Demonic Pacts' default farming passives stay within the
   assert.equal(rate(character("default-farming-reloaded", 1, 4)), 1);
 });
 
+test("a main world reusing the league catalog does not inherit Level-Up's farming grant", () => {
+  configure({});
+  const player = character("paescape-main-farming", 1, 4);
+  player.setProfile("main");
+  assert.equal(ask("farming:growth-rate", { player, rate: 1, tickMinutes: 5 }).rate, 1,
+    "only a Level-Up relic profile (level-up:relic-profile active) adds the tier-1 grant");
+});
+
+test("Level-Up's tier-1 passive text shows the farming grant it applies", () => {
+  configure({ "template:id": "level_up" });
+  assert.match(Common.passiveTierText(4, 0), /Farming ticks will occur every minute instead of every five minutes\./);
+  assert.doesNotMatch(Common.passiveTierText(4, 1), /Farming ticks/);
+  configure({});
+  assert.doesNotMatch(Common.passiveTierText(4, 0), /Farming ticks/,
+    "the seasonal Trailblazer Reloaded panel keeps its own text");
+});
+
 function freshClue(player, tierName, slot = 0) {
   const tier = Tiers.byName.get(tierName);
   const itemId = TrailRuntime.data(tier).rollable[0].itemId;

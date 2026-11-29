@@ -26,6 +26,7 @@ export interface ItemStatSource {
     wearPos3?: number;
     attackSpeed?: number;
     weight?: number;
+    inventoryActions?: readonly (string | null)[] | null;
 }
 
 export interface WornItem {
@@ -75,12 +76,24 @@ export function emptyItemStats(): ItemStats {
     };
 }
 
-/** Returns the OSRS player-composition slot id stored in an item's cache params. */
+/** Equip verbs the cache uses on wearable items (Wear, Wield, Equip and Hold). */
+const EQUIP_ACTIONS = new Set(["wear", "wield", "equip", "hold"]);
+
+/**
+ * Returns the OSRS player-composition slot id for an item.
+ *
+ * The wear-position opcode is authoritative. Param 1564 normally repeats it, but a handful of
+ * cache rows carry a stale or foreign value: Mithril defender 8848 says 3 (a weapon slot) while
+ * the item is a shield, Egg priest necklace 29441 says 4 (body) while it is an amulet, and the
+ * arrow packs and flasks carry ammo/ring slots despite not being wearable. Falling back to the
+ * param only for an item with no wear position, and only when the item has an equip action, keeps
+ * those rows from replacing the wrong slot in the comparison.
+ */
 export function itemEquipSlot(item: ItemStatSource | undefined): number | undefined {
-    const value = item?.params?.get(ITEM_EQUIP_SLOT_PARAM) ?? item?.wearPos;
-    return typeof value === "number" && Number.isInteger(value) && EQUIP_SLOTS.has(value)
-        ? value
-        : undefined;
+    const wearPos = item?.wearPos;
+    if (isEquipSlot(wearPos)) return wearPos;
+    const value = item?.params?.get(ITEM_EQUIP_SLOT_PARAM);
+    return isEquipSlot(value) && hasEquipAction(item) ? value : undefined;
 }
 
 /**
@@ -197,6 +210,18 @@ const EQUIP_SLOTS = new Set([0, 1, 2, 3, 4, 5, 7, 9, 10, 12, 13]);
 
 function readNumber(value: unknown): number {
     return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function isEquipSlot(value: unknown): value is number {
+    return typeof value === "number" && Number.isInteger(value) && EQUIP_SLOTS.has(value);
+}
+
+function hasEquipAction(item: ItemStatSource | undefined): boolean {
+    const actions = item?.inventoryActions;
+    // A partial definition that does not expose actions cannot be judged; keep the param fallback.
+    if (actions === undefined || actions === null) return true;
+    return actions.some((action) =>
+        typeof action === "string" && EQUIP_ACTIONS.has(action.toLowerCase()));
 }
 
 function addStats(target: ItemStats, add: ItemStats): void {

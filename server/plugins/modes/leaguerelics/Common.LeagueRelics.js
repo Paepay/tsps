@@ -21,6 +21,8 @@ let api = null;
 let core = null;
 let data = null;
 let leagues = null;
+/** leagues.json `levelUp.passives`: [tier-1 rows, tier-2 rows, ...] of canonical passive ids. */
+let levelUpPassiveRows = [];
 
 /**
  * The world's relic configuration, resolved once while plugins load (the same point at which
@@ -55,8 +57,18 @@ function init(pluginApi) {
   core = pluginApi.core;
   const dir = path.join(__dirname, "..", "data");
   data = JSON.parse(fs.readFileSync(path.join(dir, "league-relics.json"), "utf8"));
-  leagues = JSON.parse(fs.readFileSync(path.join(dir, "leagues.json"), "utf8")).leagues;
+  const leagueData = JSON.parse(fs.readFileSync(path.join(dir, "leagues.json"), "utf8"));
+  leagues = leagueData.leagues;
+  levelUpPassiveRows = normalizeLevelUpPassiveRows(leagueData.levelUp?.passives);
   reloadWorldCatalog();
+}
+
+/** The Level-Up default rows, keeping only well-formed canonical-id strings. */
+function normalizeLevelUpPassiveRows(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((row) => Array.isArray(row))
+    .map((row) => row.filter((value) => typeof value === "string" && value.trim() !== ""));
 }
 
 /** The league this world runs, or null for a plain world (LeagueMode reads the same key). */
@@ -276,12 +288,48 @@ function passiveTierEntries(type, tierIndex) {
     && passive.originalTier === tierIndex + 1);
 }
 
+/**
+ * The extra grants a Level-Up world adds to the catalog it reuses, from leagues.json
+ * `levelUp.passives`. The ids are resolved through the passive catalog, so the entry, its
+ * compatibility flag and its source text are the same objects a world's own rows use. A world
+ * with explicit `league:passive-tiers` replaces the defaults entirely and gets no extras.
+ */
+function levelUpPassiveEntries() {
+  if (passives.world.custom) return [];
+  const entries = [];
+  levelUpPassiveRows.forEach((row, tierIndex) => {
+    for (const value of row) {
+      const parsed = PassivesCatalog.parseCanonicalId(value);
+      if (!parsed) continue;
+      const id = PassivesCatalog.canonicalId(parsed.sourceLeague, parsed.originalTier, parsed.key);
+      const passive = passives.catalog.byId.get(id);
+      if (!passive || !passive.compatible) continue;
+      entries.push({ ...passive, grantTier: tierIndex + 1 });
+    }
+  });
+  return entries;
+}
+
+/** Whether this world runs the Level-Up template (its extra passives are part of its rules). */
+function isLevelUpWorld() {
+  return api?.getPluginConfig?.("template:id", "") === "level_up";
+}
+
 /** The passive text the client shows for a tier: world rows when configured, else the league's. */
 function passiveTierText(type, tierIndex) {
-  if (!passives.world.custom) return catalog(type)?.tiers[tierIndex]?.passive ?? "";
-  const entries = passives.world.custom.tiers[tierIndex] ?? [];
-  if (entries.length === 0) return "There are no passive unlocks for this tier.";
-  return entries.map((passive) => `- ${passive.description}`).join("<br><br>");
+  if (passives.world.custom) {
+    const entries = passives.world.custom.tiers[tierIndex] ?? [];
+    if (entries.length === 0) return "There are no passive unlocks for this tier.";
+    return entries.map((passive) => `- ${passive.description}`).join("<br><br>");
+  }
+  const base = catalog(type)?.tiers[tierIndex]?.passive ?? "";
+  // Level-Up's extra grants are part of the panel the player sees, not just the effect.
+  const extra = isLevelUpWorld()
+    ? levelUpPassiveEntries().filter((passive) => passive.grantTier === tierIndex + 1)
+    : [];
+  if (extra.length === 0) return base;
+  const lines = extra.map((passive) => `- ${passive.sourceText}`);
+  return base ? `${base}<br><br>${lines.join("<br><br>")}` : lines.join("<br><br>");
 }
 
 /**
@@ -295,8 +343,10 @@ function activePassives(player, type = leagueOf(player)) {
   if (passives.world.custom) {
     return passives.world.custom.entries.filter((passive) => passive.grantTier <= reached);
   }
-  return passives.catalog.entries.filter((passive) => passive.compatible
+  const entries = passives.catalog.entries.filter((passive) => passive.compatible
     && passive.sourceLeague === Number(type) && passive.originalTier <= reached);
+  if (!levelUpOwns(player)) return entries;
+  return [...entries, ...levelUpPassiveEntries().filter((passive) => passive.grantTier <= reached)];
 }
 
 /** The active grants of one effect type, for the effect handlers and audit-friendly queries. */
@@ -675,6 +725,7 @@ function message(key, values = {}, type = null) {
 module.exports = {
   init, reloadWorldCatalog, leagueOf, levelUpOwns, catalog, sourceCatalog, sourceCatalogs, isCustomCatalog, worldCatalogState,
   passiveCatalog, passivesWorldState, passiveTierEntries, passiveTierText, activePassives, activePassiveValues,
+  levelUpPassiveEntries, isLevelUpWorld,
   allRelicEntries, ambiguousRelicIds, relicBySlug,
   canonicalIdOf, relicsEnabled, league, relic, chosen, points, highestTier, hasRelic, effectActive, effectSource, effectSources,
   heldRelicEntries, sourceLeagueOf, pickedRelics, reloadedPick,

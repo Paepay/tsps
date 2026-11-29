@@ -1340,6 +1340,12 @@ picks the highest tier reached), applied by `league/Passives.LeagueMode.js` and
 relic holder (the catalog is Trailblazer Reloaded's); the seasonal XP rate remains
 seasonal-only, and the relic screens strip its lines from Level-Up's passive text because
 Level-Up uses its own skill-unlock XP tiers. Tier 1 counts once the character chose its first relic.
+Level-Up also adds one world default of its own, `leagues.json` `levelUp.passives`: Raging Echoes'
+tier-1 farming-tick grant. It is resolved through the same passive catalog and granted from
+Level-Up tier 1, so its patches advance every minute; it is not added to Trailblazer Reloaded's
+own tier text, so a seasonal league IV character (and a PaeScape main-world relic holder) keeps
+normal growth. A Level-Up world with explicit `league:passive-tiers` replaces the defaults and
+does not get the extra.
 
 - **XP rate** (5x; Raging Echoes 8x from tier 2, 12x from tier 5, 16x from tier 7; Demonic Pacts
   8x, 12x and 16x from tiers 2, 4 and 6, as its tier structs' passive text says): the
@@ -1419,7 +1425,7 @@ Level-Up uses its own skill-unlock XP tiers. Tier 1 counts once the character ch
   clues use the same `beginner` tier. Progress lives on the character
   (`league:clue-progress`), survives logout and restart, and each of beginner, easy, medium,
   hard, elite and master is independent.
-- **Farming ticks** (Raging Echoes and Demonic Pacts tier 1): Farming asks
+- **Farming ticks** (Raging Echoes and Demonic Pacts tier 1; Level-Up tier 1 as its world default): Farming asks
   `farming:growth-rate { player, rate, tickMinutes }` as it advances a player's patches. The
   league raises `rate` so the five-minute growth tick runs every minute (`tickMinutes / 1`).
   Farming stores the resulting multiplier on that player's farm (`growthMultiplier`), and every
