@@ -1355,6 +1355,33 @@ test('assembling a guardian: the captured steps, the pile energy, and the limit'
   assert.equal(player.xpBySkill.Crafting, xp, 'no XP');
 });
 
+test('a guardian rises on the pile, clear of the tomb guardians (#257)', () => {
+  const { RegionManager } = require('../dist/game/collision/RegionManager');
+  RegionManager.loadMapFiles(3611, 9492);
+  const player = fakePlayer();
+  openGame(player);
+  player.inventory.add(Shared.obj('chisel'), 1);
+  player.inventory.add(CELL(4), 1);
+  hooks.objects['Essence pile (catalytic)'].Assemble({
+    player, objectId: Shared.loc('gotr_guardian_spawn_west'),
+  });
+  ticks(5);
+  const npc = hooks.npcsSpawned.at(-1);
+  assert.equal(npc.id, Shared.npc('gotr_guardian_blood'));
+  assert.equal(npc.getSize(), 3, 'the overcharged catalytic guardian is 3x3');
+  assert.deepEqual([npc.x, npc.y], [3611, 9490],
+    'it rises on the pile, not two tiles north into the Guardian of Mind');
+  for (let x = npc.x; x < npc.x + 3; x++) {
+    for (let y = npc.y; y < npc.y + 3; y++) {
+      const pileTile = x >= 3611 && x <= 3612 && y >= 9490 && y <= 9491;
+      const clip = RegionManager.getClipping(x, y, 0, null);
+      assert.equal((clip & 0x100) !== 0 && !pileTile, false,
+        `the 3x3 rise footprint must clear every non-pile obstruction (${x},${y})`);
+    }
+  }
+  RiftGuardians.dismissAll();
+});
+
 test('the rift guardian limit: 2 solo (capture), one more a player, 10 at most (Wiki)', () => {
   const player = fakePlayer();
   openGame(player);

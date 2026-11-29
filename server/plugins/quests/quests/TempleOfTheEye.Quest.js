@@ -984,19 +984,32 @@ module.exports = function registerTempleOfTheEyeQuest(api) {
   // World setup and per-player spawns
   // ---------------------------------------------------------------------------
 
-  /** The chant's blue portal exists for the incantation scene only; 43767 has no ops of its own. */
+  /**
+   * The basement's cache loc (43841) is a stool until tote reaches the open portal, and a client
+   * that entered the basement before that stays on the stool until its scene is rebuilt. Show the
+   * real Enter portal as an owner-only object once it is open so the interaction never depends on
+   * a stale client varbit. The chant's blue portal (43767, no ops) replaces it only for its scene.
+   */
   function syncBasementPortal(player) {
     const existing = basementPortalByPlayer.get(player);
-    const shouldExist = flag(player, BASEMENT_PORTAL_OPEN_ATTRIBUTE) && stageOf(player) === STAGE_INCANTATION_READY;
-    if (!shouldExist) {
+    const stage = stageOf(player);
+    const incantation = flag(player, BASEMENT_PORTAL_OPEN_ATTRIBUTE) && stage === STAGE_INCANTATION_READY;
+    const portalId = incantation ? BLUE_PORTAL_OBJECT_ID
+      : stage >= STAGE_PORTAL_OPEN || quest.isComplete(player) ? BASEMENT_PORTAL_OBJECT_ID
+        : null;
+    if (portalId === null) {
       if (existing) ObjectManager.deregister(existing, true);
       basementPortalByPlayer.delete(player);
       if (flag(player, BASEMENT_PORTAL_OPEN_ATTRIBUTE)) player.setAttribute(BASEMENT_PORTAL_OPEN_ATTRIBUTE, false);
       return;
     }
-    if (existing) return;
+    if (existing?.getId?.() === portalId) return;
+    if (existing) ObjectManager.deregister(existing, true);
+    if (!incantation && flag(player, BASEMENT_PORTAL_OPEN_ATTRIBUTE)) {
+      player.setAttribute(BASEMENT_PORTAL_OPEN_ATTRIBUTE, false);
+    }
     const portal = new GameObject(
-      BLUE_PORTAL_OBJECT_ID,
+      portalId,
       new Location(BASEMENT_PORTAL_TILE.x, BASEMENT_PORTAL_TILE.y, BASEMENT_PORTAL_TILE.z),
       10,
       2,

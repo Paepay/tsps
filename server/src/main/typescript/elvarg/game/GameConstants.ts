@@ -125,7 +125,7 @@ export class GameConstants {
         this.WORLD_TYPE = {
             label: typeof type.label === "string" && type.label ? type.label : this.WORLD_TYPE.label,
             flags: Number.isInteger(type.flags) ? (type.flags as number) >>> 0 : this.WORLD_TYPE.flags,
-            activity: typeof type.activity === "string" ? type.activity : this.WORLD_TYPE.activity,
+            activity: type.activity === null || typeof type.activity === "string" ? type.activity : this.WORLD_TYPE.activity,
         };
     }
 

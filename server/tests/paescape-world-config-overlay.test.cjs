@@ -98,6 +98,19 @@ test("a Level-Up world turns wealth transfer off; other templates keep the packa
     "the bridge does not invent a setting for ordinary worlds");
 });
 
+test("a Grid Master template carries its client world type into the runtime config (#259)", () => {
+  const contract = {
+    schemaVersion: 1, ruleset: "gridmaster", enforcedBy: "game-server",
+    leagueRelics: true, leagueSeason: null, hardcore: false, pvp: null, levelUp: null,
+  };
+  const grid = toWorldOverlay({ ...platformBlob({}), template: "gridmaster", templateContract: contract }).overlay;
+  assert.deepEqual(grid.pluginConfig.worldType, {
+    label: "GRID MASTER", flags: 0, activity: "Grid Master",
+  });
+  assert.equal(toWorldOverlay(platformBlob({})).overlay.pluginConfig.worldType, undefined,
+    "ordinary worlds keep the regular world type");
+});
+
 /* ------------------------------------------------------ overlay (core) --- */
 
 const modulePath = require.resolve("../dist/game/definition/WorldDefinition");

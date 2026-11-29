@@ -5192,8 +5192,8 @@
       ]
     },
     {
-      "_comment": "Tirannwn: exact world-tile assignments exported by the region map editor on 2026-11-18 (plane 0).",
-      "area": 7,
+      "_comment": "Isle of Souls: the Wiki's leagueRegion is Misthalin; the region map editor exported its eastern half as Tirannwn. Reassign the island's land tiles so walking east from fairy ring BJP (2267,2976) stays in the starting area (#255).",
+      "area": 1,
       "rects": [
         [
           2352,
@@ -5230,7 +5230,13 @@
           2953,
           2431,
           3007
-        ],
+        ]
+      ]
+    },
+    {
+      "_comment": "Tirannwn: exact world-tile assignments exported by the region map editor on 2026-11-18 (plane 0).",
+      "area": 7,
+      "rects": [
         [
           2112,
           3008,
