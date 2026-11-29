@@ -9,6 +9,33 @@
 const SHIELD_STEPS = new Set(["KoKING", "LnbjYr", "if_uB3", "igRDii", "emj6I8"]);
 
 let core;
+let api;
+const SHORTCUT_VARBIT = 3741;
+const SHORTCUT_ATTRIBUTE = "dragon-slayer.shortcut";
+const CRANDOR_SHORTCUT = 2606; // ObjectIdentifiers.WALL_9, dragonsecretdoor
+
+function unlockShortcut(player) {
+  if (player.getAttribute(SHORTCUT_ATTRIBUTE) === true) return;
+  player.setAttribute(SHORTCUT_ATTRIBUTE, true);
+  player.sendMessage("You found a secret door.<br>You remember where the secret door is for future reference.");
+}
+
+/**
+ * The Crandor secret wall's first click is owned by DragonSlayer.Quest, which records the
+ * discovery, sets varbit 3741 and swings the wall through door:open so the shared door plugin
+ * carries the player across. On a Quests-off world that handler is absent, so repeat those
+ * side effects here. Every quest counts complete, so the post-quest crossing is always allowed.
+ */
+function crossCrandorShortcut(event) {
+  const { player, object } = event;
+  const id = event.objectId ?? object?.getId?.();
+  if (!player || id !== CRANDOR_SHORTCUT) return;
+  event.handled = true;
+  unlockShortcut(player);
+  player.getPacketSender().sendVarbit(SHORTCUT_VARBIT, 1);
+  api.emitCustomEvent("dragon-slayer:crandor-wall", { player });
+  if (event.object) api.emitCustomEvent("door:open", { player, object: event.object, handled: false });
+}
 
 function dukeIds() {
   const { NpcIdentifiers } = core;
@@ -50,11 +77,19 @@ function handleAction(event) {
   event.handled = true;
 }
 
-module.exports = function attachDragonSlayerQuests(api) {
-  core = api.core;
-  api.onCustomEvent("npc-dialogue:action", handleAction);
+module.exports = function attachDragonSlayerQuests(pluginApi) {
+  api = pluginApi;
+  core = pluginApi.core;
+  pluginApi.onCustomEvent("npc-dialogue:action", handleAction);
+  if (typeof pluginApi.onObjectFirstClick === "function") {
+    pluginApi.onObjectFirstClick(CRANDOR_SHORTCUT, crossCrandorShortcut);
+  }
 };
 
 module.exports.giveShield = giveShield;
 module.exports.ownsShield = ownsShield;
 module.exports.SHIELD_STEPS = SHIELD_STEPS;
+module.exports.crossCrandorShortcut = crossCrandorShortcut;
+module.exports.SHORTCUT_VARBIT = SHORTCUT_VARBIT;
+module.exports.SHORTCUT_ATTRIBUTE = SHORTCUT_ATTRIBUTE;
+module.exports.CRANDOR_SHORTCUT = CRANDOR_SHORTCUT;

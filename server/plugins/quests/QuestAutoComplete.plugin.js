@@ -65,6 +65,8 @@ function attach(api) {
     require("./WhileGuthixSleeps.Quests")(api);
     require("./PiratesTreasure.Quests")(api);
     require("./MonkeyMadnessII.Quests")(api);
+    require("./PlagueCity.Quests")(api);
+    require("./LostTribe.Quests")(api);
     require("./ShadowsOfCustodia.Quests").register(api);
     require("./DrakansMedallion.Quests").register(api);
   }

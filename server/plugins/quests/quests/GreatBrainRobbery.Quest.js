@@ -1797,6 +1797,12 @@ module.exports = function registerGreatBrainRobberyQuest(api) {
     otherRewards: ["Barrelchest anchor (from the Barrelchest)"],
     buildJournal,
     onReward: grantRewards,
+    // Quests-off worlds complete the quest without its login hook, so the monastery
+    // entrance (varbit 3393, value 5 once the door is blown) must be reopened here.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_DOOR_BLOWN) return;
+      player.getPacketSender().sendVarbit(VARBIT_MONASTERY_ENTRANCE, 5);
+    },
   });
 
   api.onNpcInteraction(handleNpcInteraction);

@@ -960,6 +960,13 @@ module.exports = function registerDepthsOfDespairQuest(api) {
     buildJournal,
     onReward: grantReward,
     varbitValue: wireValue,
+    // A Quests-off world never runs the page-use step, so Kharedst's memoirs would stay
+    // without the Hosidius page (varbit 7918) and its teleport would be locked.
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_COMPLETE) return;
+      player.setAttribute(MEMOIR_PAGE_ADDED_ATTRIBUTE, 1);
+      player.getPacketSender().sendVarbit(VARBIT_PAGE_ADDED, 1);
+    },
   });
 
   api.onNpcDialogueVariant(selectVariant);

@@ -973,16 +973,17 @@ function completeAllQuests(player) {
       withheld.add(quest.key);
       withheldChanged = true;
     }
-    // Quests-off completion sets the saved stage directly, so quests whose native varbits
-    // normally change from "quest:stage-changed" must restore them here. This also heals saves
-    // made before that restoration existed, which already have the completed stage.
-    quest.restoreStageState?.(player, stage);
   }
   if (withheldChanged) {
     player.setAttribute(EXPERIENCE_WITHHELD_ATTRIBUTE, [...withheld]);
     changed = true;
   }
   sendQuestVarps({ player });
+  // Quests-off completion sets the saved stage directly, so quests whose native varbits
+  // normally change from "quest:stage-changed" must restore them here. This also heals saves
+  // made before that restoration existed. Run them after sendQuestVarps: several side varbits
+  // are bits of the quest's own progress varp, which the stage write would otherwise clobber.
+  for (const quest of quests) quest.restoreStageState?.(player, quest.getStage(player));
   const totalPoints = quests.reduce((sum, quest) => sum + (Number(quest.questPoints) || 0), 0);
   const savedPoints = Number(player.getAttribute(QUEST_POINTS_ATTRIBUTE)) || 0;
   if (totalPoints > savedPoints) {

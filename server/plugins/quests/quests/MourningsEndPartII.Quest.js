@@ -1034,6 +1034,13 @@ module.exports = function registerMourningsEndPartIIQuest(api) {
     otherRewards: ["Access to the Death Altar"],
     buildJournal,
     onReward: grantReward,
+    // Quests-off worlds never run the login/stage-change hooks that open the light door
+    // (varbit 1158) and reveal Thorgel (varbit 8467).
+    restoreStageState: (player, stage) => {
+      if (stage < STAGE_PUZZLE) return;
+      syncAltarDoor(player);
+      syncThorgelAppearance(player);
+    },
   });
 
   api.onNpcInteraction("Arianwyn", { "Talk-to": talkToArianwyn });
