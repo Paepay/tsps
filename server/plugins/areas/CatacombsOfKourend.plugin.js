@@ -266,6 +266,113 @@ function keepDustDevilTarget({ npc }) {
   npc.setFlag?.(KEEP_TARGET);
 }
 
+/**
+ * The rocks across the Catacombs' western passage (Wiki: Rocks (Catacombs of Kourend); loc 28890,
+ * a 2x2 block at 1639,10038). Mining needs a pickaxe and no level; the rocks crumble, then fall
+ * again from the ceiling five seconds later, moving anyone underneath back out of the passage.
+ * No capture of this shortcut exists, so the swing and clear follow the recorded rock slide at
+ * White Wolf Mountain (WhiteWolfMountain.plugin.js); the five seconds are the Wiki's.
+ */
+const ROCKS_ID = 28890;
+const ROCKS_AT = { x: 1639, y: 10038, z: 0, size: 2 };
+const ROCKS_CLEAR_AT = 5;
+const ROCKS_SWING_TICKS = [2, 4];
+/** Five seconds, in ticks. */
+const ROCKS_RESPAWN_TICKS = 8;
+const ROCKS_NO_PICKAXE = "You need a pickaxe to mine this rock. You do not have a pickaxe which you have the Mining level to use.";
+/** Rocks currently being mined or cleared, by footprint key, so a second click cannot start again. */
+const rocksClearing = new Map();
+
+function rocksKey(location) {
+  return `${location.getX()},${location.getY()},${location.getZ()}`;
+}
+
+function onRocks(location) {
+  return location.getZ() === ROCKS_AT.z
+    && location.getX() >= ROCKS_AT.x && location.getX() < ROCKS_AT.x + ROCKS_AT.size
+    && location.getY() >= ROCKS_AT.y && location.getY() < ROCKS_AT.y + ROCKS_AT.size;
+}
+
+function after(ticks, action) {
+  core.TaskManager.submit(new (class extends core.Task {
+    constructor() { super(ticks, undefined, false); }
+    execute() { this.stop(); action(); }
+  })());
+}
+
+function rocksMessageBox(player, text) {
+  const { DialogueChainBuilder, StatementDialogue } = core;
+  player.getDialogueManager().startDialogues(new DialogueChainBuilder().add(new StatementDialogue(0, text)));
+}
+
+function rocksBestPickaxe(player) {
+  const request = { player, pickaxe: null };
+  core.PluginManager.emitCustomEvent("mining:best-pickaxe", request);
+  return request.pickaxe;
+}
+
+function rocksBlocked(location) {
+  return (core.RegionManager.getClipping(location.getX(), location.getY(), location.getZ(), location.getPrivateArea?.() ?? null)
+    & core.RegionManager.BLOCKED_MASK) !== 0;
+}
+
+/** Moves a player found under the falling rocks to the near side of the passage. */
+function pushOutOfRocks(player) {
+  const at = player.getLocation();
+  if (!onRocks(at)) return;
+  const north = at.getY() === ROCKS_AT.y;
+  const candidates = [
+    new core.Location(at.getX(), north ? ROCKS_AT.y - 1 : ROCKS_AT.y + ROCKS_AT.size, at.getZ()),
+    new core.Location(at.getX(), north ? ROCKS_AT.y + ROCKS_AT.size : ROCKS_AT.y - 1, at.getZ()),
+    new core.Location(ROCKS_AT.x - 1, at.getY(), at.getZ()),
+    new core.Location(ROCKS_AT.x + ROCKS_AT.size, at.getY(), at.getZ()),
+  ];
+  const target = candidates.find((candidate) => !rocksBlocked(candidate)) ?? candidates[0];
+  player.getMovementQueue().reset();
+  player.moveTo(target);
+}
+
+function respawnRocks(key, state) {
+  for (const player of core.World.getPlayers()) {
+    if (player?.isRegistered() && player.getPrivateArea() === state.area) pushOutOfRocks(player);
+  }
+  core.ObjectManager.register(state.object, true);
+  rocksClearing.delete(key);
+}
+
+function mineCatacombsRocks(event) {
+  if (event.object?.getId?.() !== ROCKS_ID) return false;
+  const { player, object } = event;
+  const key = rocksKey(object.getLocation());
+  if (rocksClearing.has(key)) {
+    event.handled = true;
+    return true;
+  }
+  const pickaxe = rocksBestPickaxe(player);
+  if (!pickaxe) {
+    rocksMessageBox(player, ROCKS_NO_PICKAXE);
+    event.handled = true;
+    return true;
+  }
+  const start = player.getLocation().clone();
+  const area = object.getPrivateArea?.() ?? null;
+  player.getMovementQueue().reset();
+  player.setPositionToFace(new core.Location(object.getLocation().getX() + 1, object.getLocation().getY() + 1, object.getLocation().getZ()));
+  player.performAnimation(pickaxe.animation);
+  rocksClearing.set(key, { object, area });
+  for (const ticks of ROCKS_SWING_TICKS) {
+    after(ticks, () => {
+      if (player.isRegistered() && player.getLocation().equals(start)) player.performAnimation(pickaxe.animation);
+    });
+  }
+  after(ROCKS_CLEAR_AT, () => {
+    core.ObjectManager.deregister(object, true);
+    after(ROCKS_RESPAWN_TICKS, () => respawnRocks(key, { object, area }));
+  });
+  event.handled = true;
+  return true;
+}
+
 module.exports = {
   name: "CatacombsOfKourend",
   description: "Catacombs of Kourend access: King Rada's statue, the vine ladder back up, the corner vines and the surface holes they open, and bones restoring Prayer points while buried or crushed there.",
@@ -282,6 +389,7 @@ module.exports = {
     api.onPlayerLogin(sendOpenedExits);
     api.onCustomEvent("prayer:bone-restore", boneRestore);
     api.onCustomEvent("npc:added", keepDustDevilTarget);
+    api.onObjectInteraction("Rocks", { Mine: mineCatacombsRocks });
   },
-  _test: { CATACOMBS, DUST_DEVIL, KEEP_TARGET, inCatacombs, keepDustDevilTarget },
+  _test: { CATACOMBS, DUST_DEVIL, KEEP_TARGET, inCatacombs, keepDustDevilTarget, ROCKS_ID, ROCKS_AT, ROCKS_RESPAWN_TICKS, ROCKS_CLEAR_AT, onRocks, rocksClearing, mineCatacombsRocks, pushOutOfRocks },
 };

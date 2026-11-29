@@ -106,7 +106,9 @@ function retrievalItems(request) {
 }
 function stateFor(player, patch) {
     const farm = farmFor(player);
-    return farm.patches[Data.patchKey(patch)] ??= Model.emptyPatch(Date.now(), farm, ["GRAPES", "CORAL", "SEAWEED"].includes(patch.type) ? 0 : 3);
+    const saved = Data.adoptLegacyPatchState(farm, patch);
+    if (saved) return saved;
+    return farm.patches[Data.patchKey(patch)] = Model.emptyPatch(Date.now(), farm, ["GRAPES", "CORAL", "SEAWEED"].includes(patch.type) ? 0 : 3);
 }
 function hasTool(player, name) {
     const id = Data.itemId(name);
