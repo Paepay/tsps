@@ -158,6 +158,10 @@ export class WidgetActionRouter {
         }
 
         if ((groupId | 0) === 219) {
+            // Script 58 dialogue options are pause buttons marked by IF_SETEVENTS bit 0.
+            // Resume them with their 1-based childIndex before the slot remap below, which is
+            // for 0-based interfaces and made the don't-ask option act as the next option.
+            if (handleWidgetActionPauseButton(this.deps, event)) return;
             const payload = buildWidgetActionPayload(widgetManager, event);
             if (payload && typeof payload.slot === "number") {
                 sendWidgetActionMessage({ ...payload, slot: payload.slot + 1 });

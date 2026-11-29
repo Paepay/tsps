@@ -864,6 +864,13 @@ export class WebGLOsrsRenderer extends GameRenderer<WebGLMapSquare> {
                 return p ? [p[0], p[1]] : undefined;
             },
             npcModelPoints: (ecsId, serverId) => this.sceneRaycaster?.npcTrianglesProvider?.(ecsId, serverId) ?? undefined,
+            npcHullPoints: (ecsId, serverId) => render.buildNpcModelHighlightHullPoints(this, {
+                kind: "npc",
+                ecsId,
+                serverId,
+                npcTypeId: baseNpcTypeId(this.osrsClient.npcEcs.getNpcTypeId(ecsId)),
+                plane: 0,
+            }),
             npcHeight: (npcTypeId) => this.getNpcDefaultHeight(npcTypeId),
             locModelPoints: (loc) => render.buildLocModelHighlightParts(this, {
                 kind: "loc",
@@ -2060,6 +2067,12 @@ export class WebGLOsrsRenderer extends GameRenderer<WebGLMapSquare> {
         target: NpcHighlightTarget,
     ): ReadonlyArray<readonly [number, number, number]> | undefined {
         return render.buildNpcModelHighlightTriangles(this, target);
+    }
+
+    public buildNpcModelHighlightHullPoints(
+        target: NpcHighlightTarget,
+    ): ReadonlyArray<readonly [number, number, number]> | undefined {
+        return render.buildNpcModelHighlightHullPoints(this, target);
     }
 
     public buildModelTrianglePoints(
