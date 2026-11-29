@@ -252,9 +252,9 @@ Saving shows a preview of the change first. Under nodemon (`yarn dev`, `yarn sta
 `TSPS_RESTARTER=nodemon`) the server saves players, writes the file and restarts (nodemon brings
 it back); with players online the normal
 world-update countdown runs first and can be cancelled from the page. Under a supervisor set
-`TSPS_SUPERVISED=1` (the server exits with code 75 so on-failure restart policies restart it).
-Otherwise the page only writes the file and you restart by hand. The page is not started when
-`BROWSER_HOST=1`.
+`TSPS_SUPERVISED=1` (the server exits with code 0, so `Restart=always` starts it again; code 75
+is reserved for a Developer stop). Otherwise the page only writes the file and you restart by
+hand. The page is not started when `BROWSER_HOST=1`.
 
 ## Plugins
 

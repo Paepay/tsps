@@ -73,8 +73,10 @@ area with its default and a short explanation, and saving writes `world.local.js
 - **Saving:** the page previews the change to `world.local.json`, then runs the in-game update
   countdown for online players, writes the file and restarts the server. In dev (nodemon) the
   server restarts by itself. Under a supervisor (systemd, pm2, docker) set `TSPS_SUPERVISED=1`
-  and the server exits with code `75` so the supervisor restarts it. Otherwise the page offers
-  save-only; restart the server by hand for it to take effect.
+  and the server exits with code `0`; a unit using `Restart=always` starts it again. Exit code
+  `75` is reserved for a Developer stop and is listed in `RestartPreventExitStatus`, so that
+  stop stays stopped. Otherwise the page offers save-only; restart the server by hand for it to
+  take effect.
 - **Hand edits during a countdown (dev only):** don't edit `world.local.json` by hand while a save's
   countdown runs. Under nodemon (`yarn start`), the file change restarts the server at once,
   before the countdown ends. The page's own write never happens, and the page may still report

@@ -32,9 +32,10 @@ name: Deploy prod
 # One-time VPS setup:
 #   1. Generate a keypair for Actions; add the public key to ~/.ssh/authorized_keys
 #      for VPS_USER. Store the private key as VPS_SSH_KEY.
-#   2. Install a user unit (~/.config/systemd/user/<name>.service) with an absolute
-#      yarn/node PATH (nvm is not on systemd's default PATH). Enable linger so it
-#      survives logout: loginctl enable-linger "$USER"
+#   2. Install the user units from server/deploy/systemd/tna01 with
+#      server/deploy/systemd/install-user-units.sh --install. The units use the
+#      absolute nvm node path because nvm is not on systemd's default PATH.
+#      Enable linger so they survive logout: loginctl enable-linger "$USER"
 #   3. Ensure the checkout at VPS_PATH can `git fetch origin prod` (GitHub deploy key
 #      or personal SSH key with repo read access).
 #   4. First checkout / branch (once):
